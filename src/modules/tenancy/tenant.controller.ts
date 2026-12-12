@@ -7,6 +7,6 @@ import type { TenantContext } from './tenant.middleware';
 export class TenantController {
   @Get()
   get(@CurrentTenant() t: TenantContext) {
-    return { slug: t.slug, name: t.name, themeId: t.themeId, currency: t.currency };
+    return { slug: t.slug, name: t.name, themeId: t.themeId, currency: t.currency, brand: t.brand };
   }
 }

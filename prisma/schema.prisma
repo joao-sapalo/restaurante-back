@@ -11,8 +11,23 @@ datasource db {
   shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
 }
 
+/// Marca white-label (revenda). Sem RLS: dados públicos de identidade visual.
+model Brand {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique
+  name      String
+  /// Design tokens: cores, tipografia, raio, glifo do logótipo (ver packages/brand-tokens)
+  tokens    Json
+  createdAt DateTime @default(now()) @map("created_at")
+  tenants   Tenant[]
+
+  @@map("brands")
+}
+
 /// Restaurante (cliente do SaaS). Não tem RLS: é a tabela usada para resolver o tenant.
 model Tenant {
+  brandId    String?    @map("brand_id") @db.Uuid
+  brand      Brand?     @relation(fields: [brandId], references: [id])
   id         String     @id @default(uuid()) @db.Uuid
   slug       String     @unique
   name       String
@@ -25,6 +40,9 @@ model Tenant {
   dishes     Dish[]
   tables     DiningTable[]
   orders     Order[]
+  staff      StaffUser[]
+  tabs       Tab[]
+  payments   Payment[]
 
   @@map("tenants")
 }
@@ -70,8 +88,18 @@ model DiningTable {
   tenantId String  @map("tenant_id") @db.Uuid
   label    String
   token    String
+  /// Planta da sala (POS)
+  number   Int     @default(0)
+  zone     String  @default("Sala principal")
+  seats    Int     @default(4)
+  shape    String  @default("RECT") // RECT | ROUND
+  posX     Int     @default(0) @map("pos_x")
+  posY     Int     @default(0) @map("pos_y")
+  width    Int     @default(132)
+  height   Int     @default(132)
   tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   orders   Order[]
+  tabs     Tab[]
 
   @@unique([tenantId, token])
   @@map("dining_tables")
@@ -90,12 +118,14 @@ model Order {
   id        String      @id @db.Uuid
   tenantId  String      @map("tenant_id") @db.Uuid
   tableId   String      @map("table_id") @db.Uuid
+  tabId     String?     @map("tab_id") @db.Uuid
   status    OrderStatus
   currency  String
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
   tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   table     DiningTable @relation(fields: [tableId], references: [id])
+  tab       Tab?        @relation(fields: [tabId], references: [id])
   items     OrderItem[]
 
   @@index([tenantId, status])
@@ -116,4 +146,79 @@ model OrderItem {
 
   @@index([tenantId, orderId])
   @@map("order_items")
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  CASHIER
+  WAITER
+  KITCHEN
+}
+
+/// Membro da equipa. Entra no POS com PIN (guardado com scrypt, nunca em claro).
+model StaffUser {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String
+  role      StaffRole
+  pinHash   String    @map("pin_hash")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("staff_users")
+}
+
+enum TabStatus {
+  OPEN
+  CLOSED
+}
+
+/// Conta de uma mesa: abre com o primeiro pedido, fecha quando está toda paga.
+/// Só pode haver UMA conta aberta por mesa (índice único parcial na migração).
+model Tab {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  tableId         String    @map("table_id") @db.Uuid
+  status          TabStatus @default(OPEN)
+  people          Int       @default(1)
+  openedById      String?   @map("opened_by_id") @db.Uuid
+  openedAt        DateTime  @default(now()) @map("opened_at")
+  billRequestedAt DateTime? @map("bill_requested_at")
+  closedAt        DateTime? @map("closed_at")
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  table           DiningTable @relation(fields: [tableId], references: [id])
+  orders          Order[]
+  payments        Payment[]
+
+  @@index([tenantId, status])
+  @@map("tabs")
+}
+
+enum PaymentMethod {
+  CASH
+  MULTICAIXA_EXPRESS
+  CARD_TPA
+  TRANSFER
+}
+
+/// Pagamento (total ou parcial) de uma conta. Não é documento fiscal: a emissão certificada (AGT) é um módulo à parte.
+model Payment {
+  id          String        @id @default(uuid()) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  tabId       String        @map("tab_id") @db.Uuid
+  method      PaymentMethod
+  amount      Int
+  received    Int?
+  change      Int?
+  customerNif String?       @map("customer_nif")
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at")
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tab         Tab           @relation(fields: [tabId], references: [id])
+
+  @@index([tenantId, tabId])
+  @@map("payments")
 }

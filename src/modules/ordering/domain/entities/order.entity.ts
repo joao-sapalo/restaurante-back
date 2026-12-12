@@ -30,22 +30,23 @@ export class Order {
     readonly id: string,
     readonly tenantId: string,
     readonly tableId: string,
+    readonly tabId: string | null,
     private _items: OrderItem[],
     private _status: OrderStatus,
   ) {}
 
-  static place(props: { id: string; tenantId: string; tableId: string; items: OrderItem[]; requiresConfirmation: boolean }): Order {
+  static place(props: { id: string; tenantId: string; tableId: string; tabId?: string | null; items: OrderItem[]; requiresConfirmation: boolean }): Order {
     if (props.items.length === 0) throw new Error('Um pedido precisa de pelo menos um item.');
     if (props.items.some((i) => i.quantity <= 0)) throw new Error('Quantidade inválida.');
 
     const status: OrderStatus = props.requiresConfirmation ? 'PENDING_CONFIRMATION' : 'CONFIRMED';
-    const order = new Order(props.id, props.tenantId, props.tableId, props.items, status);
+    const order = new Order(props.id, props.tenantId, props.tableId, props.tabId ?? null, props.items, status);
     order.events.push(new OrderPlacedEvent(props.tenantId, props.id, props.tableId));
     return order;
   }
 
-  static restore(props: { id: string; tenantId: string; tableId: string; items: OrderItem[]; status: OrderStatus }): Order {
-    return new Order(props.id, props.tenantId, props.tableId, props.items, props.status);
+  static restore(props: { id: string; tenantId: string; tableId: string; tabId?: string | null; items: OrderItem[]; status: OrderStatus }): Order {
+    return new Order(props.id, props.tenantId, props.tableId, props.tabId ?? null, props.items, props.status);
   }
 
   get status(): OrderStatus {

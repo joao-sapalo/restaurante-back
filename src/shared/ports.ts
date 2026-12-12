@@ -13,6 +13,7 @@ export interface MenuReader {
 export interface TableReader {
   /** Resolve o token do QR para a mesa do tenant. TODO: validar assinatura e rotação do token. */
   findByToken(tenantId: string, token: string): Promise<{ id: string; label: string } | null>;
+  findById(tenantId: string, id: string): Promise<{ id: string; label: string } | null>;
 }
 export const EVENT_PUBLISHER = Symbol('EventPublisher');
 export const ID_GENERATOR = Symbol('IdGenerator');

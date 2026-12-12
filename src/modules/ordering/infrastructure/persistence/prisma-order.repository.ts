@@ -20,7 +20,7 @@ export class PrismaOrderRepository implements OrderRepository {
       }
       await tx.order.create({
         data: {
-          id: order.id, tenantId: order.tenantId, tableId: order.tableId, status: order.status, currency,
+          id: order.id, tenantId: order.tenantId, tableId: order.tableId, tabId: order.tabId, status: order.status, currency,
           items: {
             create: order.items.map((i) => ({
               tenantId: order.tenantId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice.amount, quantity: i.quantity, notes: i.notes,
@@ -35,7 +35,7 @@ export class PrismaOrderRepository implements OrderRepository {
     const row = await this.prisma.withTenant(tenantId, (tx) => tx.order.findUnique({ where: { id }, include: { items: true } }));
     if (!row) return null;
     return Order.restore({
-      id: row.id, tenantId: row.tenantId, tableId: row.tableId, status: row.status,
+      id: row.id, tenantId: row.tenantId, tableId: row.tableId, tabId: row.tabId, status: row.status,
       items: row.items.map((i) => ({ dishId: i.dishId, name: i.name, unitPrice: Money.of(i.unitPrice, row.currency), quantity: i.quantity, notes: i.notes ?? undefined })),
     });
   }

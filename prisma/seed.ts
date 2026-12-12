@@ -1,10 +1,15 @@
 /**
- * Dados de demonstração: dois restaurantes, para provar o isolamento entre tenants.
- * Corre como dono da base; como o RLS está em FORCE, cada tenant é inserido com app.tenant_id definido.
+ * Dados de demonstração: 3 marcas white-label, 2 restaurantes, planta da sala, menu e equipa.
+ * Corre como dono da base; como o RLS está em FORCE, cada tenant é escrito com app.tenant_id definido.
+ * Gera códigos/PINs de TESTE em ficheiros locais (fora do git).
  */
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type StaffRole } from '@prisma/client';
 import { createHash, randomInt } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { hashPin } from '../src/modules/identity/pin-hasher';
+
+const prisma = new PrismaClient();
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 /** Código de emparelhamento legível (sem 0/O/1/I), ex.: 7KQM-X4TR-9WHC. */
 function kitchenCode(): string {
@@ -12,29 +17,107 @@ function kitchenCode(): string {
   const chars = Array.from({ length: 12 }, () => alphabet[randomInt(alphabet.length)]).join('');
   return chars.match(/.{4}/g)!.join('-');
 }
-const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
-const KITCHEN_CODES_FILE = '.kitchen-codes.local.json';
 
-const prisma = new PrismaClient();
+// ---------- Marcas (design tokens) ----------
+const BRANDS = {
+  brasa: {
+    name: 'Brasa',
+    tokens: {
+      font: '"Plus Jakarta Sans", system-ui, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap',
+      primary: '#C2410C', primaryText: '#9A3412', onPrimary: '#FFFFFF', bg: '#FAF7F2', surface: '#FFFFFF', floor: '#F3EEE6',
+      text: '#1C1917', muted: '#57534E', line: '#E7E0D6', soft: '#FFEDD5', rail: '#1C1917', railText: '#E7E5E4', radius: '10px', dark: false,
+      glyph: 'M12 3c1 3 4 4 4 8a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-7Z',
+    },
+  },
+  mare: {
+    name: 'Maré',
+    tokens: {
+      font: '"DM Sans", system-ui, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&display=swap',
+      primary: '#0F766E', primaryText: '#115E59', onPrimary: '#FFFFFF', bg: '#F1F6F5', surface: '#FFFFFF', floor: '#E6EFED',
+      text: '#0F1F1E', muted: '#4A5E5C', line: '#D5E3E1', soft: '#CCFBF1', rail: '#0B3B38', railText: '#D7EBE8', radius: '16px', dark: false,
+      glyph: 'M3 15c2 0 2-2 4.5-2S10 15 12 15s2.5-2 4.5-2S19 15 21 15M3 9c2 0 2-2 4.5-2S10 9 12 9s2.5-2 4.5-2S19 9 21 9',
+    },
+  },
+  noir: {
+    name: 'Noir',
+    tokens: {
+      font: 'Manrope, system-ui, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap',
+      primary: '#D4A24C', primaryText: '#E9C27A', onPrimary: '#1A1300', bg: '#0E0E10', surface: '#18181B', floor: '#131316',
+      text: '#FAFAFA', muted: '#A1A1AA', line: '#2A2A2E', soft: '#2A2418', rail: '#09090B', railText: '#D4D4D8', radius: '6px', dark: true,
+      glyph: 'M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5Z',
+    },
+  },
+} as const;
 
-type SeedDish = { name: string; description: string; price: number; allergens?: string[]; available?: boolean; modelGlbUrl?: string };
-type SeedTenant = { slug: string; name: string; themeId: string; tables: string[]; menu: Record<string, SeedDish[]> };
+// ---------- Restaurantes ----------
+type SeedDish = { name: string; description?: string; price: number; allergens?: string[]; available?: boolean; modelGlbUrl?: string };
+type SeedTable = { n: number; zone: string; x: number; y: number; w: number; h: number; seats: number; round?: boolean };
+type SeedTenant = { slug: string; name: string; themeId: string; brand: keyof typeof BRANDS; tables: SeedTable[]; menu: Record<string, SeedDish[]>; staff: Array<{ name: string; role: StaffRole }> };
+
+const sq = 132, rd = 112;
+const DEMO_TABLES: SeedTable[] = [
+  { n: 1, zone: 'Sala principal', x: 40, y: 36, w: rd, h: rd, seats: 2, round: true },
+  { n: 2, zone: 'Sala principal', x: 196, y: 36, w: rd, h: rd, seats: 2, round: true },
+  { n: 3, zone: 'Sala principal', x: 352, y: 26, w: sq, h: sq, seats: 4 },
+  { n: 4, zone: 'Sala principal', x: 528, y: 26, w: sq, h: sq, seats: 4 },
+  { n: 5, zone: 'Sala principal', x: 704, y: 26, w: 196, h: sq, seats: 6 },
+  { n: 6, zone: 'Sala principal', x: 40, y: 220, w: sq, h: sq, seats: 4 },
+  { n: 7, zone: 'Sala principal', x: 216, y: 220, w: sq, h: sq, seats: 4 },
+  { n: 8, zone: 'Sala principal', x: 392, y: 230, w: rd, h: rd, seats: 2, round: true },
+  { n: 9, zone: 'Sala principal', x: 548, y: 220, w: 352, h: sq, seats: 10 },
+  { n: 10, zone: 'Sala principal', x: 40, y: 414, w: rd, h: rd, seats: 2, round: true },
+  { n: 11, zone: 'Sala principal', x: 196, y: 404, w: sq, h: sq, seats: 4 },
+  { n: 12, zone: 'Sala principal', x: 372, y: 404, w: sq, h: sq, seats: 4 },
+  { n: 13, zone: 'Sala principal', x: 548, y: 404, w: 196, h: sq, seats: 6 },
+  { n: 14, zone: 'Esplanada', x: 40, y: 40, w: rd, h: rd, seats: 2, round: true },
+  { n: 15, zone: 'Esplanada', x: 200, y: 40, w: rd, h: rd, seats: 2, round: true },
+  { n: 16, zone: 'Esplanada', x: 360, y: 30, w: sq, h: sq, seats: 4 },
+  { n: 17, zone: 'Esplanada', x: 540, y: 30, w: sq, h: sq, seats: 4 },
+];
 
 const TENANTS: SeedTenant[] = [
   {
-    slug: 'demo', name: 'Sabores da Banda', themeId: 't01', tables: ['mesa-1', 'mesa-2', 'mesa-3', 'mesa-4', 'mesa-5'],
+    slug: 'demo', name: 'Sabores da Banda', themeId: 't01', brand: 'brasa', tables: DEMO_TABLES,
+    staff: [{ name: 'Ana M.', role: 'CASHIER' }, { name: 'João', role: 'WAITER' }, { name: 'Gerente', role: 'MANAGER' }],
     menu: {
       Pratos: [
         // Modelo de EXEMPLO (não é um prato): só para testar o AR até haver modelos reais.
         { name: 'Muamba de Galinha', description: 'Galinha em molho de dendém com quiabos, servida com funge.', price: 850000, modelGlbUrl: 'https://modelviewer.dev/shared-assets/models/Astronaut.glb' },
         { name: 'Calulu de Peixe', description: 'Peixe seco e fresco com legumes e óleo de palma.', price: 920000, allergens: ['peixe'] },
+        { name: 'Mufete', description: 'Peixe grelhado, feijão de óleo de palma, banana e mandioca.', price: 1150000, allergens: ['peixe'] },
+        { name: 'Feijão de Óleo de Palma', price: 680000 },
+        { name: 'Cabidela', price: 890000 },
+        { name: 'Moamba de Ginguba', price: 820000, allergens: ['amendoim'] },
+        { name: 'Kizaca com Peixe', price: 760000, allergens: ['peixe'] },
+        { name: 'Caldeirada de Cabrito', price: 980000 },
       ],
-      Sobremesas: [{ name: 'Doce de Ginguba', description: 'Doce tradicional de amendoim.', price: 300000, allergens: ['amendoim'] }],
-      Bebidas: [{ name: 'Sumo de Múcua', description: 'Fruto do embondeiro, natural.', price: 150000, allergens: ['leite'], available: false }],
+      Grelhados: [
+        { name: 'Frango Grelhado', price: 750000 }, { name: 'Espetada Mista', price: 1050000 },
+        { name: 'Peixe do Dia', price: 1200000, allergens: ['peixe'] }, { name: 'Entrecosto', price: 950000 },
+      ],
+      Petiscos: [
+        { name: 'Jinguba Torrada', price: 150000, allergens: ['amendoim'] }, { name: 'Pastéis de Bacalhau', price: 350000, allergens: ['peixe', 'glúten'] },
+        { name: 'Bolinhos de Mandioca', price: 280000 }, { name: 'Asas Picantes', price: 420000 },
+      ],
+      Bebidas: [
+        { name: 'Cuca 33 cl', price: 80000 }, { name: 'Sumo de Múcua', price: 150000, allergens: ['leite'] }, { name: 'Sumo de Maracujá', price: 150000 },
+        { name: 'Água 50 cl', price: 50000 }, { name: 'Café', price: 60000 }, { name: 'Vinho tinto (copo)', price: 250000 },
+      ],
+      Sobremesas: [
+        { name: 'Doce de Ginguba', description: 'Doce tradicional de amendoim.', price: 300000, allergens: ['amendoim'] },
+        { name: 'Mousse de Maracujá', price: 320000, allergens: ['leite', 'ovo'] }, { name: 'Cocada Amarela', price: 280000, allergens: ['ovo'] },
+        { name: 'Pudim', price: 260000, allergens: ['leite', 'ovo'], available: false },
+      ],
     },
   },
   {
-    slug: 'marisqueira', name: 'Marisqueira da Ilha', themeId: 't02', tables: ['mesa-1', 'mesa-2'],
+    slug: 'marisqueira', name: 'Marisqueira da Ilha', themeId: 't02', brand: 'noir',
+    tables: [
+      { n: 1, zone: 'Sala', x: 40, y: 40, w: sq, h: sq, seats: 4 },
+      { n: 2, zone: 'Sala', x: 220, y: 40, w: sq, h: sq, seats: 4 },
+      { n: 3, zone: 'Sala', x: 400, y: 40, w: 196, h: sq, seats: 6 },
+    ],
+    staff: [{ name: 'Carla', role: 'CASHIER' }],
     menu: {
       Mariscos: [
         { name: 'Lagosta Grelhada', description: 'Lagosta da costa com manteiga de alho.', price: 2500000, allergens: ['marisco'] },
@@ -46,41 +129,70 @@ const TENANTS: SeedTenant[] = [
 ];
 
 async function main() {
-  const codes: Record<string, string> = {};
+  const brandIds: Record<string, string> = {};
+  for (const [slug, b] of Object.entries(BRANDS)) {
+    const row = await prisma.brand.upsert({ where: { slug }, update: { name: b.name, tokens: b.tokens }, create: { slug, name: b.name, tokens: b.tokens } });
+    brandIds[slug] = row.id;
+  }
+
+  const kitchenCodes: Record<string, string> = {};
+  const pins: Record<string, Record<string, string>> = {};
+
   for (const t of TENANTS) {
     const code = kitchenCode();
-    codes[t.slug] = code;
-    const tenant = await prisma.tenant.upsert({
-      where: { slug: t.slug },
-      update: { name: t.name, themeId: t.themeId, kitchenTokenHash: sha256(code.toUpperCase()) },
-      create: { slug: t.slug, name: t.name, themeId: t.themeId, kitchenTokenHash: sha256(code.toUpperCase()) },
-    });
+    kitchenCodes[t.slug] = code;
+    const data = { name: t.name, themeId: t.themeId, brandId: brandIds[t.brand], kitchenTokenHash: sha256(code.toUpperCase()) };
+    const tenant = await prisma.tenant.upsert({ where: { slug: t.slug }, update: data, create: { slug: t.slug, ...data } });
+
+    // PINs de teste únicos por restaurante
+    const used = new Set<string>();
+    const staff = await Promise.all(
+      t.staff.map(async (s) => {
+        let pin: string;
+        do pin = String(randomInt(1000, 10000)); while (used.has(pin));
+        used.add(pin);
+        return { ...s, pin, pinHash: await hashPin(pin) };
+      }),
+    );
+    pins[t.slug] = Object.fromEntries(staff.map((s) => [`${s.name} (${s.role})`, s.pin]));
 
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
-      // Reset dos dados de demonstração do tenant (pedidos incluídos)
+      // Reset dos dados de demonstração do tenant
+      await tx.payment.deleteMany({});
       await tx.order.deleteMany({});
+      await tx.tab.deleteMany({});
       await tx.category.deleteMany({});
       await tx.diningTable.deleteMany({});
+      await tx.staffUser.deleteMany({});
 
-      await tx.diningTable.createMany({ data: t.tables.map((token, i) => ({ tenantId: tenant.id, token, label: `Mesa ${i + 1}` })) });
+      await tx.staffUser.createMany({ data: staff.map((s) => ({ tenantId: tenant.id, name: s.name, role: s.role, pinHash: s.pinHash })) });
+
+      await tx.diningTable.createMany({
+        data: t.tables.map((m) => ({
+          tenantId: tenant.id, number: m.n, label: `Mesa ${m.n}`, token: `mesa-${m.n}`, zone: m.zone, seats: m.seats,
+          shape: m.round ? 'ROUND' : 'RECT', posX: m.x, posY: m.y, width: m.w, height: m.h,
+        })),
+      });
 
       let cPos = 0;
       for (const [categoryName, dishes] of Object.entries(t.menu)) {
         const category = await tx.category.create({ data: { tenantId: tenant.id, name: categoryName, position: cPos++ } });
         await tx.dish.createMany({
           data: dishes.map((d, i) => ({
-            tenantId: tenant.id, categoryId: category.id, position: i, name: d.name, description: d.description, price: d.price,
+            tenantId: tenant.id, categoryId: category.id, position: i, name: d.name, description: d.description ?? '', price: d.price,
             allergens: d.allergens ?? [], available: d.available ?? true, modelGlbUrl: d.modelGlbUrl,
           })),
         });
       }
     });
-    console.log(`Seed: ${t.name} (${t.slug})`);
+    console.log(`Seed: ${t.name} (${t.slug}) · marca ${BRANDS[t.brand].name}`);
   }
-  // Códigos de desenvolvimento para emparelhar o ecrã da cozinha (ficheiro no .gitignore).
-  writeFileSync(KITCHEN_CODES_FILE, JSON.stringify(codes, null, 2));
-  console.log(`Códigos da cozinha guardados em apps/api/${KITCHEN_CODES_FILE}`);
+
+  // Credenciais de TESTE (ficheiros no .gitignore)
+  writeFileSync('.kitchen-codes.local.json', JSON.stringify(kitchenCodes, null, 2));
+  writeFileSync('.staff-pins.local.json', JSON.stringify(pins, null, 2));
+  console.log('Códigos da cozinha: apps/api/.kitchen-codes.local.json · PINs da equipa: apps/api/.staff-pins.local.json');
 }
 
 main()

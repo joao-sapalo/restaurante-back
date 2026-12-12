@@ -2,12 +2,16 @@ import { Order } from '../../domain/entities/order.entity';
 import { Money } from '../../domain/value-objects/money.vo';
 import { OrderRepository } from '../../domain/repositories/order.repository';
 import { EventPublisher, IdGenerator, MenuReader, TableReader } from '../../../../shared/ports';
+import type { TabOpener } from '../../../tabs/domain/tab.repository';
+import { TabOpenedEvent } from '../../../tabs/domain/tab.events';
 
 export interface PlaceOrderInput {
   tenantId: string;
-  tableToken: string;
+  /** Pelo QR do cliente (token) ou pelo POS (id da mesa) */
+  table: { token: string } | { id: string };
   items: Array<{ dishId: string; quantity: number; notes?: string }>;
   requiresConfirmation: boolean;
+  staffId?: string;
 }
 
 export class PlaceOrderError extends Error {}
@@ -18,12 +22,15 @@ export class PlaceOrderUseCase {
     private readonly orders: OrderRepository,
     private readonly menu: MenuReader,
     private readonly tables: TableReader,
+    private readonly tabs: TabOpener,
     private readonly ids: IdGenerator,
     private readonly events: EventPublisher,
   ) {}
 
-  async execute(input: PlaceOrderInput): Promise<{ orderId: string; total: number; currency: string }> {
-    const table = await this.tables.findByToken(input.tenantId, input.tableToken);
+  async execute(input: PlaceOrderInput): Promise<{ orderId: string; tabId: string; total: number; currency: string }> {
+    const table = 'token' in input.table
+      ? await this.tables.findByToken(input.tenantId, input.table.token)
+      : await this.tables.findById(input.tenantId, input.table.id);
     if (!table) throw new PlaceOrderError('Mesa não encontrada.');
 
     const dishes = await this.menu.getDishes(input.tenantId, input.items.map((i) => i.dishId));
@@ -36,12 +43,17 @@ export class PlaceOrderUseCase {
       return { dishId: dish.id, name: dish.name, unitPrice: Money.of(dish.price, dish.currency), quantity: i.quantity, notes: i.notes };
     });
 
-    const order = Order.place({ id: this.ids.next(), tenantId: input.tenantId, tableId: table.id, items, requiresConfirmation: input.requiresConfirmation });
+    // Cada pedido pertence à conta aberta da mesa (abre-se uma se a mesa estava livre).
+    const { tabId, created } = await this.tabs.ensureOpenTab(input.tenantId, table.id, { openedById: input.staffId });
+
+    const order = Order.place({ id: this.ids.next(), tenantId: input.tenantId, tableId: table.id, tabId, items, requiresConfirmation: input.requiresConfirmation });
 
     await this.orders.save(order);
-    await this.events.publish(order.pullEvents());
+    const events = order.pullEvents();
+    if (created) events.unshift(new TabOpenedEvent(input.tenantId, tabId, table.id));
+    await this.events.publish(events);
 
     const total = order.total();
-    return { orderId: order.id, total: total.amount, currency: total.currency };
+    return { orderId: order.id, tabId, total: total.amount, currency: total.currency };
   }
 }

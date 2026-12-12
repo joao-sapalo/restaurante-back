@@ -30,7 +30,7 @@ export class OrdersController {
   async create(@Param('tableToken') tableToken: string, @Body() body: unknown, @CurrentTenant() tenant: TenantContext) {
     const input = parse(PlaceOrderBody, body);
     try {
-      return await this.placeOrder.execute({ tenantId: tenant.id, tableToken, items: input.items, requiresConfirmation: false });
+      return await this.placeOrder.execute({ tenantId: tenant.id, table: { token: tableToken }, items: input.items, requiresConfirmation: false });
     } catch (e) {
       if (e instanceof PlaceOrderError) throw new BadRequestException(e.message);
       throw e;

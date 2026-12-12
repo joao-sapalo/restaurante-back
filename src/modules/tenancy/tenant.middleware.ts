@@ -2,7 +2,7 @@ import { Inject, Injectable, NestMiddleware, NotFoundException } from '@nestjs/c
 import type { NextFunction, Request, Response } from 'express';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 
-export interface TenantContext { id: string; slug: string; name: string; themeId: string; currency: string }
+export interface TenantContext { id: string; slug: string; name: string; themeId: string; currency: string; brand: { slug: string; name: string; tokens: unknown } | null }
 declare module 'express' {
   interface Request { tenant?: TenantContext }
 }
@@ -24,9 +24,9 @@ export class TenantMiddleware implements NestMiddleware {
       req.tenant = hit.value;
       return next();
     }
-    const t = await this.prisma.tenant.findUnique({ where: { slug } });
+    const t = await this.prisma.tenant.findUnique({ where: { slug }, include: { brand: true } });
     if (!t) return next(new NotFoundException(`Restaurante não encontrado: ${slug}`));
-    const value = { id: t.id, slug: t.slug, name: t.name, themeId: t.themeId, currency: t.currency };
+    const value = { id: t.id, slug: t.slug, name: t.name, themeId: t.themeId, currency: t.currency, brand: t.brand ? { slug: t.brand.slug, name: t.brand.name, tokens: t.brand.tokens } : null };
     this.cache.set(slug, { value, expires: Date.now() + 60_000 });
     req.tenant = value;
     next();

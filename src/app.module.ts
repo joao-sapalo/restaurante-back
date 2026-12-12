@@ -5,6 +5,14 @@ import { InProcessEventBus } from './infrastructure/events/in-process-event-bus'
 import { KitchenController } from './modules/kitchen/kitchen.controller';
 import { KitchenQueries } from './modules/kitchen/kitchen.queries';
 import { KitchenDeviceGuard } from './modules/kitchen/kitchen-device.guard';
+import { TokenService } from './modules/identity/token.service';
+import { StaffGuard } from './modules/identity/staff-auth';
+import { AuthController } from './modules/identity/auth.controller';
+import { PosController } from './modules/pos/pos.controller';
+import { PosQueries } from './modules/pos/pos.queries';
+import { PrismaTabRepository } from './modules/tabs/infrastructure/prisma-tab.repository';
+import { TAB_OPENER, TAB_REPOSITORY, type TabOpener, type TabRepository } from './modules/tabs/domain/tab.repository';
+import { OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase } from './modules/tabs/application/tab-use-cases';
 import { TenantMiddleware } from './modules/tenancy/tenant.middleware';
 import { TenantController } from './modules/tenancy/tenant.controller';
 import { MenuController } from './modules/catalog/presentation/menu.controller';
@@ -22,7 +30,7 @@ import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController],
   providers: [
     PrismaService,
     PrismaMenu,
@@ -34,10 +42,19 @@ import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER
     { provide: EVENT_PUBLISHER, useExisting: InProcessEventBus },
     KitchenQueries,
     KitchenDeviceGuard,
+    TokenService,
+    StaffGuard,
+    PosQueries,
+    PrismaTabRepository,
+    { provide: TAB_REPOSITORY, useExisting: PrismaTabRepository },
+    { provide: TAB_OPENER, useExisting: PrismaTabRepository },
+    { provide: OpenTabUseCase, inject: [TAB_OPENER, EVENT_PUBLISHER], useFactory: (o: TabOpener, e: EventPublisher) => new OpenTabUseCase(o, e) },
+    { provide: RequestBillUseCase, inject: [TAB_REPOSITORY, EVENT_PUBLISHER], useFactory: (r: TabRepository, e: EventPublisher) => new RequestBillUseCase(r, e) },
+    { provide: RegisterPaymentUseCase, inject: [TAB_REPOSITORY, EVENT_PUBLISHER], useFactory: (r: TabRepository, e: EventPublisher) => new RegisterPaymentUseCase(r, e) },
     {
       provide: PlaceOrderUseCase,
-      inject: [ORDER_REPOSITORY, MENU_READER, TABLE_READER, ID_GENERATOR, EVENT_PUBLISHER],
-      useFactory: (o: OrderRepository, m: MenuReader, t: TableReader, i: IdGenerator, e: EventPublisher) => new PlaceOrderUseCase(o, m, t, i, e),
+      inject: [ORDER_REPOSITORY, MENU_READER, TABLE_READER, TAB_OPENER, ID_GENERATOR, EVENT_PUBLISHER],
+      useFactory: (o: OrderRepository, m: MenuReader, t: TableReader, tb: TabOpener, i: IdGenerator, e: EventPublisher) => new PlaceOrderUseCase(o, m, t, tb, i, e),
     },
     {
       provide: AdvanceOrderUseCase,
