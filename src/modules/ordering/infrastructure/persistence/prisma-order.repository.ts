@@ -15,7 +15,7 @@ export class PrismaOrderRepository implements OrderRepository {
       const exists = await tx.order.findUnique({ where: { id: order.id }, select: { id: true } });
       if (exists) {
         // Os itens são imutáveis depois de o pedido ser feito; só o estado muda.
-        await tx.order.update({ where: { id: order.id }, data: { status: order.status } });
+        await tx.order.update({ where: { id: order.id }, data: { status: order.status, ...(order.status === 'READY' ? { readyAt: new Date() } : {}) } });
         return;
       }
       await tx.order.create({

@@ -15,6 +15,11 @@ import { TAB_OPENER, TAB_REPOSITORY, type TabOpener, type TabRepository } from '
 import { OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase } from './modules/tabs/application/tab-use-cases';
 import { TenantMiddleware } from './modules/tenancy/tenant.middleware';
 import { TenantController } from './modules/tenancy/tenant.controller';
+import { ProductsController } from './modules/catalog/presentation/products.controller';
+import { ProductAdmin } from './modules/catalog/infrastructure/product-admin';
+import { LocalMediaStorage } from './infrastructure/storage/media-storage';
+import { DashboardController } from './modules/reports/dashboard.controller';
+import { DashboardQueries } from './modules/reports/dashboard.queries';
 import { MenuController } from './modules/catalog/presentation/menu.controller';
 import { PrismaMenu } from './modules/catalog/infrastructure/prisma-menu';
 import { PrismaTableReader } from './modules/tables/prisma-table.reader';
@@ -30,7 +35,7 @@ import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController],
   providers: [
     PrismaService,
     PrismaMenu,
@@ -45,6 +50,9 @@ import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER
     TokenService,
     StaffGuard,
     PosQueries,
+    ProductAdmin,
+    LocalMediaStorage,
+    DashboardQueries,
     PrismaTabRepository,
     { provide: TAB_REPOSITORY, useExisting: PrismaTabRepository },
     { provide: TAB_OPENER, useExisting: PrismaTabRepository },

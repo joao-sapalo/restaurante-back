@@ -74,6 +74,18 @@ model Dish {
   videoHlsUrl  String?     @map("video_hls_url")
   modelGlbUrl  String?     @map("model_glb_url")
   modelUsdzUrl String?     @map("model_usdz_url")
+  /// MP4 carregado pelo restaurante (o HLS fica para quando houver transcodificação)
+  videoUrl     String?     @map("video_url")
+  code         String?
+  prepMinutes  Int?        @map("prep_minutes")
+  /// Taxa de IVA em percentagem (14 = taxa geral; 0 = isento). O preço já a inclui.
+  vatRate      Int         @default(14) @map("vat_rate")
+  showInMenu   Boolean     @default(true) @map("show_in_menu")
+  showInPos    Boolean     @default(true) @map("show_in_pos")
+  /// Grupos de opções: [{ name, required, max, options: [{ label, price }] }] (validado com Zod na API)
+  optionGroups Json        @default("[]") @map("option_groups")
+  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedById  String?     @map("updated_by_id") @db.Uuid
   tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   category     Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   orderItems   OrderItem[]
@@ -123,12 +135,15 @@ model Order {
   currency  String
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
+  /// Quando a cozinha o marcou como pronto (tempo de cozinha = readyAt - createdAt)
+  readyAt   DateTime?   @map("ready_at")
   tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   table     DiningTable @relation(fields: [tableId], references: [id])
   tab       Tab?        @relation(fields: [tabId], references: [id])
   items     OrderItem[]
 
   @@index([tenantId, status])
+  @@index([tenantId, createdAt])
   @@map("orders")
 }
 
@@ -220,5 +235,6 @@ model Payment {
   tab         Tab           @relation(fields: [tabId], references: [id])
 
   @@index([tenantId, tabId])
+  @@index([tenantId, createdAt])
   @@map("payments")
 }

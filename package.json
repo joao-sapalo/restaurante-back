@@ -9,7 +9,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:seed:history": "tsx --env-file=.env prisma/seed-history.ts",
+    "db:seed:brands": "tsx --env-file=.env prisma/seed.ts --brands-only"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
