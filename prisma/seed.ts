@@ -207,7 +207,7 @@ async function main() {
   // Credenciais de TESTE (ficheiros no .gitignore)
   writeFileSync('.kitchen-codes.local.json', JSON.stringify(kitchenCodes, null, 2));
   writeFileSync('.staff-pins.local.json', JSON.stringify(pins, null, 2));
-  console.log('Códigos da cozinha: apps/api/.kitchen-codes.local.json · PINs da equipa: apps/api/.staff-pins.local.json');
+  console.log('Códigos da cozinha: .kitchen-codes.local.json · PINs da equipa: .staff-pins.local.json');
 }
 
 main()

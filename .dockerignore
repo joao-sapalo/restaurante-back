@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+uploads
+infra
+test
+.git
+.github
+.claude
+.env
+.env.*
+*.local.json
+*.md

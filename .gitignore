@@ -1,0 +1,25 @@
+node_modules
+dist
+coverage
+*.tsbuildinfo
+
+# Configuração e credenciais locais (nunca vão para o git)
+.env
+.env.*
+!.env.example
+.kitchen-codes.local.json
+.staff-pins.local.json
+infra/db/setup-local.sql
+
+# Média carregada em desenvolvimento
+uploads/
+
+# Terraform
+*.tfstate*
+.terraform
+
+# Editores e ferramentas locais
+.claude/
+.vscode/
+.idea/
+.DS_Store
