@@ -34,7 +34,7 @@ infra/
 ```
 
 ## Arranque local
-Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ (instalado ou `docker compose up -d`).
+Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na máquina.
 
 1. **Base de dados (uma vez).** Copie `infra/db/setup-local.example.sql` para `infra/db/setup-local.sql`, troque as passwords e corra-o como superutilizador:
    ```
@@ -79,8 +79,8 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ (instalado ou 
 | `NODE_ENV` | produção | `production` torna o `CORS_ORIGINS` obrigatório |
 
 ## Deploy
-- **Imagem:** o `Dockerfile` gera uma imagem de produção com `node dist/main.js`.
-- **Migrações:** correm como passo de release, com a mesma imagem: `pnpm db:deploy`.
+- **Servidor:** Node 22+ e pnpm 9. Em cada versão: `pnpm install --frozen-lockfile`, `pnpm db:generate`, `pnpm build`, `pnpm db:deploy` e `pnpm start` (corre `node dist/main.js`). Use um gestor de processos (por exemplo PM2 ou systemd) para manter a API ligada.
+- **Migrações:** `pnpm db:deploy` corre antes de arrancar a nova versão, com o `DATABASE_URL` do papel dono.
 - **CORS:** em produção, `CORS_ORIGINS` tem de listar os domínios onde o menu, o POS e o KDS estão publicados.
 - **Média:** fica em `uploads/`, no disco do servidor. Em produção use um volume persistente até existir armazenamento na nuvem (está no plano).
 - **CI** (`.github/workflows/ci.yml`): instala, verifica tipos, compila, cria uma base Postgres real, aplica as migrações, corre o seed e corre os testes, incluindo o de isolamento entre restaurantes.
