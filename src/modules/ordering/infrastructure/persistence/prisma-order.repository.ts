@@ -1,0 +1,42 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Order } from '../../domain/entities/order.entity';
+import { Money } from '../../domain/value-objects/money.vo';
+import { OrderRepository } from '../../domain/repositories/order.repository';
+import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
+
+/** Adaptador: traduz entre a entidade de domínio Order e as tabelas orders/order_items. */
+@Injectable()
+export class PrismaOrderRepository implements OrderRepository {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  async save(order: Order): Promise<void> {
+    const currency = order.total().currency;
+    await this.prisma.withTenant(order.tenantId, async (tx) => {
+      const exists = await tx.order.findUnique({ where: { id: order.id }, select: { id: true } });
+      if (exists) {
+        // Os itens são imutáveis depois de o pedido ser feito; só o estado muda.
+        await tx.order.update({ where: { id: order.id }, data: { status: order.status } });
+        return;
+      }
+      await tx.order.create({
+        data: {
+          id: order.id, tenantId: order.tenantId, tableId: order.tableId, status: order.status, currency,
+          items: {
+            create: order.items.map((i) => ({
+              tenantId: order.tenantId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice.amount, quantity: i.quantity, notes: i.notes,
+            })),
+          },
+        },
+      });
+    });
+  }
+
+  async findById(tenantId: string, id: string): Promise<Order | null> {
+    const row = await this.prisma.withTenant(tenantId, (tx) => tx.order.findUnique({ where: { id }, include: { items: true } }));
+    if (!row) return null;
+    return Order.restore({
+      id: row.id, tenantId: row.tenantId, tableId: row.tableId, status: row.status,
+      items: row.items.map((i) => ({ dishId: i.dishId, name: i.name, unitPrice: Money.of(i.unitPrice, row.currency), quantity: i.quantity, notes: i.notes ?? undefined })),
+    });
+  }
+}

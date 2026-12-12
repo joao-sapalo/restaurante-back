@@ -1,0 +1,51 @@
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { PlaceOrderError, PlaceOrderUseCase } from '../../application/use-cases/place-order.use-case';
+import { ORDER_REPOSITORY, OrderRepository } from '../../domain/repositories/order.repository';
+import { CurrentTenant } from '../../../tenancy/current-tenant.decorator';
+import type { TenantContext } from '../../../tenancy/tenant.middleware';
+
+/** Validação na fronteira: tudo o que vem do cliente é não-confiável. */
+export const PlaceOrderBody = z.object({
+  items: z
+    .array(z.object({ dishId: z.string().uuid(), quantity: z.number().int().min(1).max(50), notes: z.string().max(200).optional() }))
+    .min(1)
+    .max(100),
+});
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new BadRequestException(r.error.flatten());
+  return r.data;
+}
+
+@Controller()
+export class OrdersController {
+  constructor(
+    @Inject(PlaceOrderUseCase) private readonly placeOrder: PlaceOrderUseCase,
+    @Inject(ORDER_REPOSITORY) private readonly orders: OrderRepository,
+  ) {}
+
+  @Post('tables/:tableToken/orders')
+  async create(@Param('tableToken') tableToken: string, @Body() body: unknown, @CurrentTenant() tenant: TenantContext) {
+    const input = parse(PlaceOrderBody, body);
+    try {
+      return await this.placeOrder.execute({ tenantId: tenant.id, tableToken, items: input.items, requiresConfirmation: false });
+    } catch (e) {
+      if (e instanceof PlaceOrderError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  @Get('orders/:id')
+  async get(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() tenant: TenantContext) {
+    const order = await this.orders.findById(tenant.id, id);
+    if (!order) throw new NotFoundException();
+    const total = order.total();
+    return {
+      id: order.id, status: order.status, total: total.amount, currency: total.currency,
+      items: order.items.map((i) => ({ name: i.name, quantity: i.quantity })),
+    };
+  }
+
+}

@@ -1,0 +1,20 @@
+import type { DomainEvent } from './domain-event';
+
+export interface EventPublisher {
+  publish(events: DomainEvent[]): Promise<void>;
+}
+export interface IdGenerator {
+  next(): string;
+}
+export interface MenuReader {
+  /** Devolve preço e nome actuais dos pratos (nunca confiar no preço enviado pelo cliente). */
+  getDishes(tenantId: string, dishIds: string[]): Promise<Array<{ id: string; name: string; price: number; currency: string; available: boolean }>>;
+}
+export interface TableReader {
+  /** Resolve o token do QR para a mesa do tenant. TODO: validar assinatura e rotação do token. */
+  findByToken(tenantId: string, token: string): Promise<{ id: string; label: string } | null>;
+}
+export const EVENT_PUBLISHER = Symbol('EventPublisher');
+export const ID_GENERATOR = Symbol('IdGenerator');
+export const MENU_READER = Symbol('MenuReader');
+export const TABLE_READER = Symbol('TableReader');
