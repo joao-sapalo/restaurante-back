@@ -93,6 +93,10 @@ model Tenant {
   defaultPayment   PaymentMethod @default(CARD_TPA) @map("default_payment")
   /// Taxa de serviço em % (0 = sem taxa). Só entra na conta se o cliente aceitar (a caixa liga-a em cada conta).
   serviceRate      Int           @default(0) @map("service_rate")
+  /// Stock: descontar as receitas quando o pedido vai para a cozinha
+  stockDeduct      Boolean       @default(true) @map("stock_deduct")
+  /// Stock: pôr o prato esgotado no menu quando faltar um ingrediente (e voltar quando entrar stock)
+  stockAutoOff     Boolean       @default(true) @map("stock_auto_off")
   createdAt        DateTime      @default(now()) @map("created_at")
   categories       Category[]
   dishes           Dish[]
@@ -101,6 +105,9 @@ model Tenant {
   staff            StaffUser[]
   tabs             Tab[]
   payments         Payment[]
+  stockItems       StockItem[]
+  stockMoves       StockMove[]
+  recipeLines      RecipeLine[]
 
   @@map("tenants")
 }
@@ -118,35 +125,38 @@ model Category {
 }
 
 model Dish {
-  id           String      @id @default(uuid()) @db.Uuid
-  tenantId     String      @map("tenant_id") @db.Uuid
-  categoryId   String      @map("category_id") @db.Uuid
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  categoryId   String       @map("category_id") @db.Uuid
   name         String
-  description  String      @default("")
+  description  String       @default("")
   price        Int
-  currency     String      @default("AOA")
-  allergens    String[]    @default([])
-  available    Boolean     @default(true)
-  position     Int         @default(0)
-  imageUrl     String?     @map("image_url")
-  videoHlsUrl  String?     @map("video_hls_url")
-  modelGlbUrl  String?     @map("model_glb_url")
-  modelUsdzUrl String?     @map("model_usdz_url")
+  currency     String       @default("AOA")
+  allergens    String[]     @default([])
+  available    Boolean      @default(true)
+  position     Int          @default(0)
+  imageUrl     String?      @map("image_url")
+  videoHlsUrl  String?      @map("video_hls_url")
+  modelGlbUrl  String?      @map("model_glb_url")
+  modelUsdzUrl String?      @map("model_usdz_url")
   /// MP4 carregado pelo restaurante (o HLS fica para quando houver transcodificação)
-  videoUrl     String?     @map("video_url")
+  videoUrl     String?      @map("video_url")
   code         String?
-  prepMinutes  Int?        @map("prep_minutes")
+  prepMinutes  Int?         @map("prep_minutes")
   /// Taxa de IVA em percentagem (14 = taxa geral; 0 = isento). O preço já a inclui.
-  vatRate      Int         @default(14) @map("vat_rate")
-  showInMenu   Boolean     @default(true) @map("show_in_menu")
-  showInPos    Boolean     @default(true) @map("show_in_pos")
+  vatRate      Int          @default(14) @map("vat_rate")
+  showInMenu   Boolean      @default(true) @map("show_in_menu")
+  showInPos    Boolean      @default(true) @map("show_in_pos")
+  /// Esgotado pelo stock (falta um ingrediente da receita). Diferente de "available", que é a escolha manual.
+  stockOut     Boolean      @default(false) @map("stock_out")
   /// Grupos de opções: [{ name, required, max, options: [{ label, price }] }] (validado com Zod na API)
-  optionGroups Json        @default("[]") @map("option_groups")
-  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at")
-  updatedById  String?     @map("updated_by_id") @db.Uuid
-  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  category     Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  optionGroups Json         @default("[]") @map("option_groups")
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at")
+  updatedById  String?      @map("updated_by_id") @db.Uuid
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category     Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   orderItems   OrderItem[]
+  recipe       RecipeLine[]
 
   @@index([tenantId, categoryId])
   @@map("dishes")
@@ -189,22 +199,24 @@ enum OrderStatus {
 }
 
 model Order {
-  id          String      @id @db.Uuid
-  tenantId    String      @map("tenant_id") @db.Uuid
-  tableId     String      @map("table_id") @db.Uuid
-  tabId       String?     @map("tab_id") @db.Uuid
-  status      OrderStatus
-  currency    String
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
+  id              String      @id @db.Uuid
+  tenantId        String      @map("tenant_id") @db.Uuid
+  tableId         String      @map("table_id") @db.Uuid
+  tabId           String?     @map("tab_id") @db.Uuid
+  status          OrderStatus
+  currency        String
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
   /// Quando a cozinha o marcou como pronto (tempo de cozinha = readyAt - createdAt)
   /// Quando o empregado confirmou (pedidos do QR) ou quando foi lançado já confirmado (POS)
-  confirmedAt DateTime?   @map("confirmed_at")
-  readyAt     DateTime?   @map("ready_at")
-  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  table       DiningTable @relation(fields: [tableId], references: [id])
-  tab         Tab?        @relation(fields: [tabId], references: [id])
-  items       OrderItem[]
+  confirmedAt     DateTime?   @map("confirmed_at")
+  readyAt         DateTime?   @map("ready_at")
+  /// Quando as receitas deste pedido saíram do stock (uma só vez)
+  stockDeductedAt DateTime?   @map("stock_deducted_at")
+  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  table           DiningTable @relation(fields: [tableId], references: [id])
+  tab             Tab?        @relation(fields: [tabId], references: [id])
+  items           OrderItem[]
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -308,4 +320,87 @@ model Payment {
   @@index([tenantId, tabId])
   @@index([tenantId, createdAt])
   @@map("payments")
+}
+
+enum StockUnit {
+  KG
+  L
+  UN
+}
+
+enum StockMoveKind {
+  /// Compra ou entrada de mercadoria
+  IN
+  /// Saída automática pela receita de um pedido
+  SALE
+  /// Quebra: estragou, partiu, prazo, refeição da equipa…
+  LOSS
+  /// Acerto de uma contagem física
+  COUNT
+}
+
+/// Artigo em stock (ingrediente ou bebida). Quantidades em milésimos da unidade (g, mL, milésimo de unidade).
+model StockItem {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  name      String
+  category  String
+  unit      StockUnit
+  /// Quantidade actual em milésimos (pode ficar negativa se se vendeu sem registar a compra)
+  qty       Int          @default(0)
+  /// Mínimo em milésimos: abaixo disto entra na lista de compras
+  minQty    Int          @default(0) @map("min_qty")
+  /// Custo médio ponderado em cêntimos de Kz por unidade inteira (kg, L ou un)
+  avgCost   Int          @default(0) @map("avg_cost")
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now()) @map("created_at")
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  moves     StockMove[]
+  recipes   RecipeLine[]
+
+  @@index([tenantId, category])
+  @@map("stock_items")
+}
+
+/// Movimento de stock. Não se apaga nem se edita: um engano corrige-se com outro movimento.
+model StockMove {
+  id        String        @id @default(uuid()) @db.Uuid
+  tenantId  String        @map("tenant_id") @db.Uuid
+  itemId    String        @map("item_id") @db.Uuid
+  kind      StockMoveKind
+  /// Milésimos, com sinal (+ entra, − sai)
+  qty       Int
+  /// Custo por unidade inteira no momento do movimento (cêntimos de Kz)
+  unitCost  Int           @map("unit_cost")
+  /// Valor pago numa compra (cêntimos de Kz)
+  paid      Int?
+  supplier  String?
+  /// Motivo da quebra ou nota
+  reason    String?
+  orderId   String?       @map("order_id") @db.Uuid
+  staffId   String?       @map("staff_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at")
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item      StockItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, itemId, createdAt])
+  @@map("stock_moves")
+}
+
+/// Linha da receita de um prato: quanto de um artigo gasta uma dose.
+model RecipeLine {
+  id       String    @id @default(uuid()) @db.Uuid
+  tenantId String    @map("tenant_id") @db.Uuid
+  dishId   String    @map("dish_id") @db.Uuid
+  itemId   String    @map("item_id") @db.Uuid
+  /// Milésimos da unidade do artigo por dose
+  qty      Int
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dish     Dish      @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  item     StockItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([dishId, itemId])
+  @@index([tenantId, itemId])
+  @@map("recipe_lines")
 }

@@ -36,6 +36,8 @@ import { AdvanceOrderUseCase } from './modules/ordering/application/use-cases/ad
 import { ORDER_REPOSITORY, OrderRepository } from './modules/ordering/domain/repositories/order.repository';
 import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER, MenuReader, TABLE_READER, TableReader } from './shared/ports';
 import { SettingsController } from './modules/settings/settings.controller';
+import { StockController } from './modules/stock/stock.controller';
+import { StockService } from './modules/stock/stock.service';
 import { TablesAdminController } from './modules/tables/tables-admin.controller';
 import { TableSessionController } from './modules/tables/table-session.controller';
 
@@ -44,7 +46,7 @@ import { TableSessionController } from './modules/tables/table-session.controlle
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController, TablesAdminController, SettingsController, TableSessionController, ResolveController, PlatformAuthController, PlatformTenantsController, PlatformAdminController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController, TablesAdminController, SettingsController, StockController, TableSessionController, ResolveController, PlatformAuthController, PlatformTenantsController, PlatformAdminController],
   providers: [
     PrismaService,
     TenantDirectory,
@@ -66,6 +68,7 @@ import { TableSessionController } from './modules/tables/table-session.controlle
     LocalMediaStorage,
     DashboardQueries,
     PrismaTabRepository,
+    StockService,
     { provide: TAB_REPOSITORY, useExisting: PrismaTabRepository },
     { provide: TAB_OPENER, useExisting: PrismaTabRepository },
     { provide: OpenTabUseCase, inject: [TAB_OPENER, EVENT_PUBLISHER], useFactory: (o: TabOpener, e: EventPublisher) => new OpenTabUseCase(o, e) },

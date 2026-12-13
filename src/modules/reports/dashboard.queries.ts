@@ -102,7 +102,7 @@ export class DashboardQueries {
         GROUP BY oi.dish_id ORDER BY amount DESC LIMIT 5`;
 
       // ---------- alertas (estado actual, não dependem do período) ----------
-      const soldOut = await tx.dish.findMany({ where: { available: false, showInMenu: true }, select: { name: true, updatedAt: true }, orderBy: { updatedAt: 'desc' } });
+      const soldOut = await tx.dish.findMany({ where: { showInMenu: true, OR: [{ available: false }, { stockOut: true }] }, select: { name: true, updatedAt: true }, orderBy: { updatedAt: 'desc' } });
       const late = await tx.order.findMany({
         where: { status: { in: ['CONFIRMED', 'IN_PREPARATION'] }, createdAt: { lt: d(now - LATE_KITCHEN_MIN * 60_000) } },
         select: { createdAt: true, table: { select: { label: true } } }, orderBy: { createdAt: 'asc' },

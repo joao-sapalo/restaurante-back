@@ -139,8 +139,8 @@ export class PosQueries {
     return this.prisma.withTenant(tenantId, (tx) =>
       tx.category.findMany({
         orderBy: { position: 'asc' },
-        select: { id: true, name: true, dishes: { where: { showInPos: true }, orderBy: { position: 'asc' }, select: { id: true, name: true, price: true, currency: true, available: true, modelGlbUrl: true } } },
+        select: { id: true, name: true, dishes: { where: { showInPos: true }, orderBy: { position: 'asc' }, select: { id: true, name: true, price: true, currency: true, available: true, stockOut: true, modelGlbUrl: true } } },
       }),
-    ).then((cats) => cats.map((c) => ({ ...c, dishes: c.dishes.map(({ modelGlbUrl, ...d }) => ({ ...d, has3d: Boolean(modelGlbUrl) })) })));
+    ).then((cats) => cats.map((c) => ({ ...c, dishes: c.dishes.map(({ modelGlbUrl, stockOut, ...d }) => ({ ...d, available: d.available && !stockOut, stockOut, has3d: Boolean(modelGlbUrl) })) })));
   }
 }

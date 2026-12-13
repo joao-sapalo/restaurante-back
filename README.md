@@ -65,6 +65,20 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 - **Talão:** `GET /pos/tabs/:id/receipt` devolve os dados para imprimir (conta aberta = para conferir; fechada = talão do pagamento). Documento interno, não é factura AGT.
 - `/admin/tables`: criar, editar (`PATCH`), posições da planta (`PUT /layout`), tirar da sala (`DELETE`: fica inactiva e o QR morre; recusado com conta aberta) e novo QR (`POST /:id/rotate-qr`).
 
+## Stock (dono e gerente, no POS)
+- Quantidades em milésimos da unidade (kg, L, un) e custos em cêntimos por unidade inteira. O custo médio é ponderado a cada entrada.
+- `/admin/stock`:
+  - `GET items` (com indicadores), `GET alerts`;
+  - `POST items`, `PATCH items/:id` (arquivar com `{active:false}`);
+  - `POST items/:id/entries`, `POST items/:id/losses`, `POST counts`;
+  - `GET moves?kind&days`;
+  - `GET recipes`, `PUT recipes/:dishId`, `PUT settings`.
+- **`StockService`:** ouve o barramento de eventos e desconta as receitas.
+  - Quando o pedido vai para a cozinha: `order_placed` ou passagem a `CONFIRMED`.
+  - Uma só vez por pedido (`orders.stock_deducted_at`).
+  - Recalcula `dishes.stock_out`: esgotado pelo stock, à parte do `available` manual.
+- `stock_moves` é só de acrescentar: o papel da aplicação tem apenas `SELECT` e `INSERT`.
+
 ## Venda a vários restaurantes (portal do revendedor)
 - **Quem é quem:** a **plataforma** (vocês) gere as 9 marcas e as contas; cada **revendedor** pertence a uma marca e só vê e gere os restaurantes dessa marca; cada **restaurante** é um tenant isolado pelo RLS.
 - **Primeira conta da plataforma em produção:** `pnpm portal:user --email pessoa@empresa.ao --name "Nome"` (com `--brand slug` cria um revendedor). A palavra-passe temporária vai para `.portal-accounts.local.json`, não para o terminal. As contas seguintes criam-se no portal.

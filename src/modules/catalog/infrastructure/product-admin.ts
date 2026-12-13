@@ -22,7 +22,7 @@ export class ProductAdmin {
       return {
         categories: categories.map((c) => ({ id: c.id, name: c.name, count: c._count.dishes })),
         products: dishes.map((d) => ({
-          id: d.id, name: d.name, code: d.code, categoryId: d.categoryId, price: d.price, available: d.available,
+          id: d.id, name: d.name, code: d.code, categoryId: d.categoryId, price: d.price, available: d.available, stockOut: d.stockOut,
           showInMenu: d.showInMenu, showInPos: d.showInPos, allergens: d.allergens, imageUrl: d.imageUrl,
           hasPhoto: Boolean(d.imageUrl), hasVideo: Boolean(d.videoUrl || d.videoHlsUrl), has3d: Boolean(d.modelGlbUrl),
           optionGroups: parseGroups(d.optionGroups).length,
