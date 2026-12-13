@@ -9,7 +9,7 @@ import { PosQueries } from './pos.queries';
 import { InProcessEventBus } from '../../infrastructure/events/in-process-event-bus';
 import { PlaceOrderError, PlaceOrderUseCase } from '../ordering/application/use-cases/place-order.use-case';
 import { AdvanceOrderUseCase, InvalidTransitionError, OrderNotFoundError } from '../ordering/application/use-cases/advance-order.use-case';
-import { OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase, TabNotFoundError, TabRuleError } from '../tabs/application/tab-use-cases';
+import { CloseEmptyTabUseCase, OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase, TabNotFoundError, TabRuleError } from '../tabs/application/tab-use-cases';
 
 const OpenBody = z.object({ people: z.number().int().min(1).max(50) });
 const OrderBody = z.object({
@@ -51,6 +51,7 @@ export class PosController {
     @Inject(OpenTabUseCase) private readonly openTab: OpenTabUseCase,
     @Inject(RequestBillUseCase) private readonly requestBill: RequestBillUseCase,
     @Inject(RegisterPaymentUseCase) private readonly registerPayment: RegisterPaymentUseCase,
+    @Inject(CloseEmptyTabUseCase) private readonly closeEmptyTab: CloseEmptyTabUseCase,
   ) {}
 
   private assertPosRole(staff: StaffClaims) {
@@ -108,6 +109,13 @@ export class PosController {
     this.assertPosRole(s);
     const input = parse(PaymentBody, body);
     return run(() => this.registerPayment.execute({ tenantId: t.id, tabId, staffId: s.sub, ...input }));
+  }
+
+  /** Fecha uma conta sem consumo (mesa aberta por engano). Com consumo, a conta fecha-se pelo pagamento. */
+  @Post('tabs/:tabId/close')
+  close(@Param('tabId', ParseUUIDPipe) tabId: string, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+    this.assertPosRole(s);
+    return run(() => this.closeEmptyTab.execute({ tenantId: t.id, tabId }));
   }
 
   /** Avisos em tempo real para o POS: pedidos, cozinha, contas. O ecrã recarrega o que precisa. */

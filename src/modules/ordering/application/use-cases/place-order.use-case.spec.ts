@@ -10,8 +10,10 @@ function setup(openTab: string | null = null) {
     orders,
     {
       getDishes: async () => [
-        { id: 'd1', name: 'Muamba', price: 850000, currency: 'AOA', available: true },
-        { id: 'd2', name: 'Múcua', price: 150000, currency: 'AOA', available: false },
+        { id: 'd1', name: 'Muamba', price: 850000, currency: 'AOA', available: true, showInMenu: true, showInPos: true },
+        { id: 'd2', name: 'Múcua', price: 150000, currency: 'AOA', available: false, showInMenu: true, showInPos: true },
+        { id: 'd3', name: 'Prato do staff', price: 300000, currency: 'AOA', available: true, showInMenu: false, showInPos: true },
+        { id: 'd4', name: 'Só no menu', price: 200000, currency: 'AOA', available: true, showInMenu: true, showInPos: false },
       ],
     },
     {
@@ -51,5 +53,17 @@ describe('PlaceOrderUseCase', () => {
   it('recusa prato esgotado', async () => {
     const { useCase } = setup();
     await expect(useCase.execute({ tenantId: 't1', table: { token: 'mesa-5' }, items: [{ dishId: 'd2', quantity: 1 }], requiresConfirmation: false })).rejects.toThrow('esgotado');
+  });
+
+  it('pelo QR recusa prato escondido do menu, mas a caixa pode lançá-lo', async () => {
+    const { useCase, orders } = setup();
+    await expect(useCase.execute({ tenantId: 't1', table: { token: 'mesa-5' }, items: [{ dishId: 'd3', quantity: 1 }], requiresConfirmation: false })).rejects.toThrow('indisponível');
+    expect(await orders.findById('t1', 'order-1')).toBeNull();
+    await expect(useCase.execute({ tenantId: 't1', table: { id: 'table-5' }, items: [{ dishId: 'd3', quantity: 1 }], requiresConfirmation: false })).resolves.toMatchObject({ total: 300000 });
+  });
+
+  it('pela caixa recusa prato escondido do POS', async () => {
+    const { useCase } = setup();
+    await expect(useCase.execute({ tenantId: 't1', table: { id: 'table-5' }, items: [{ dishId: 'd4', quantity: 1 }], requiresConfirmation: false })).rejects.toThrow('indisponível');
   });
 });

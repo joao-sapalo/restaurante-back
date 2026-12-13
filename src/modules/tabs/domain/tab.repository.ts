@@ -5,6 +5,8 @@ export interface TabRepository {
   /** Grava o pagamento e o novo estado da conta numa só transacção. */
   savePayment(tab: Tab, payment: NewPayment, staffId: string | null): Promise<{ paymentId: string }>;
   saveBillRequest(tab: Tab): Promise<void>;
+  /** Fecha a conta só se continuar sem pedidos activos nem pagamentos (verificado dentro da transacção). */
+  closeEmpty(tab: Tab): Promise<void>;
 }
 
 /** Usado pelo módulo de pedidos: devolve a conta aberta da mesa, abrindo uma se não houver. */

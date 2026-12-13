@@ -31,6 +31,20 @@ export class RequestBillUseCase {
   }
 }
 
+/** Liberta uma mesa aberta sem consumo (por engano, ou com todos os pedidos cancelados). */
+export class CloseEmptyTabUseCase {
+  constructor(private readonly tabs: TabRepository, private readonly events: EventPublisher) {}
+
+  async execute(input: { tenantId: string; tabId: string }) {
+    const tab = await this.tabs.findById(input.tenantId, input.tabId);
+    if (!tab) throw new TabNotFoundError('Conta não encontrada.');
+    tab.closeEmpty();
+    await this.tabs.closeEmpty(tab);
+    await this.events.publish(tab.pullEvents());
+    return { tabId: tab.id, closed: true };
+  }
+}
+
 export class RegisterPaymentUseCase {
   constructor(private readonly tabs: TabRepository, private readonly events: EventPublisher) {}
 

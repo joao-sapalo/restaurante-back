@@ -36,9 +36,13 @@ export class PlaceOrderUseCase {
     const dishes = await this.menu.getDishes(input.tenantId, input.items.map((i) => i.dishId));
     const byId = new Map(dishes.map((d) => [d.id, d]));
 
+    // O cliente (QR) só pode pedir o que está no menu; a caixa só o que está no POS.
+    const fromMenu = 'token' in input.table;
+
     const items = input.items.map((i) => {
       const dish = byId.get(i.dishId);
       if (!dish) throw new PlaceOrderError(`Prato não encontrado: ${i.dishId}`);
+      if (fromMenu ? !dish.showInMenu : !dish.showInPos) throw new PlaceOrderError(`Prato indisponível: ${dish.name}`);
       if (!dish.available) throw new PlaceOrderError(`Prato esgotado: ${dish.name}`);
       return { dishId: dish.id, name: dish.name, unitPrice: Money.of(dish.price, dish.currency), quantity: i.quantity, notes: i.notes };
     });

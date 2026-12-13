@@ -12,7 +12,7 @@ import { PosController } from './modules/pos/pos.controller';
 import { PosQueries } from './modules/pos/pos.queries';
 import { PrismaTabRepository } from './modules/tabs/infrastructure/prisma-tab.repository';
 import { TAB_OPENER, TAB_REPOSITORY, type TabOpener, type TabRepository } from './modules/tabs/domain/tab.repository';
-import { OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase } from './modules/tabs/application/tab-use-cases';
+import { CloseEmptyTabUseCase, OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase } from './modules/tabs/application/tab-use-cases';
 import { TenantMiddleware } from './modules/tenancy/tenant.middleware';
 import { TenantController } from './modules/tenancy/tenant.controller';
 import { ProductsController } from './modules/catalog/presentation/products.controller';
@@ -58,6 +58,7 @@ import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER
     { provide: TAB_OPENER, useExisting: PrismaTabRepository },
     { provide: OpenTabUseCase, inject: [TAB_OPENER, EVENT_PUBLISHER], useFactory: (o: TabOpener, e: EventPublisher) => new OpenTabUseCase(o, e) },
     { provide: RequestBillUseCase, inject: [TAB_REPOSITORY, EVENT_PUBLISHER], useFactory: (r: TabRepository, e: EventPublisher) => new RequestBillUseCase(r, e) },
+    { provide: CloseEmptyTabUseCase, inject: [TAB_REPOSITORY, EVENT_PUBLISHER], useFactory: (r: TabRepository, e: EventPublisher) => new CloseEmptyTabUseCase(r, e) },
     { provide: RegisterPaymentUseCase, inject: [TAB_REPOSITORY, EVENT_PUBLISHER], useFactory: (r: TabRepository, e: EventPublisher) => new RegisterPaymentUseCase(r, e) },
     {
       provide: PlaceOrderUseCase,

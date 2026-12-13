@@ -7,8 +7,11 @@ export interface IdGenerator {
   next(): string;
 }
 export interface MenuReader {
-  /** Devolve preço e nome actuais dos pratos (nunca confiar no preço enviado pelo cliente). */
-  getDishes(tenantId: string, dishIds: string[]): Promise<Array<{ id: string; name: string; price: number; currency: string; available: boolean }>>;
+  /**
+   * Devolve preço, nome e visibilidade actuais dos pratos (nunca confiar no que o cliente envia).
+   * showInMenu: visível no menu QR; showInPos: visível na caixa.
+   */
+  getDishes(tenantId: string, dishIds: string[]): Promise<Array<{ id: string; name: string; price: number; currency: string; available: boolean; showInMenu: boolean; showInPos: boolean }>>;
 }
 export interface TableReader {
   /** Resolve o token do QR para a mesa do tenant. TODO: validar assinatura e rotação do token. */

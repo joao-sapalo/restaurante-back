@@ -8,7 +8,7 @@ export class PrismaMenu implements MenuReader {
 
   getDishes(tenantId: string, dishIds: string[]) {
     return this.prisma.withTenant(tenantId, (tx) =>
-      tx.dish.findMany({ where: { id: { in: dishIds } }, select: { id: true, name: true, price: true, currency: true, available: true } }),
+      tx.dish.findMany({ where: { id: { in: dishIds } }, select: { id: true, name: true, price: true, currency: true, available: true, showInMenu: true, showInPos: true } }),
     );
   }
 

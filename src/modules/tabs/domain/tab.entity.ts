@@ -19,7 +19,8 @@ export interface NewPayment {
  * - só aceita pagamentos enquanto está aberta;
  * - cada pagamento é > 0 e não pode passar do que falta pagar (permite dividir a conta);
  * - em numerário, o valor recebido cobre o pagamento e o troco é calculado aqui;
- * - fecha sozinha quando o total fica pago.
+ * - fecha sozinha quando o total fica pago;
+ * - sem consumo (mesa aberta por engano, pedidos cancelados), fecha-se sem pagamento.
  */
 export class Tab {
   private events: DomainEvent[] = [];
@@ -69,6 +70,14 @@ export class Tab {
       this.events.push(new TabClosedEvent(this.tenantId, this.id, this.tableId));
     }
     return { method, amount, received, change, customerNif: input.customerNif || undefined };
+  }
+
+  /** Fecha uma conta sem consumo nem pagamentos, para libertar a mesa. */
+  closeEmpty() {
+    this.assertOpen();
+    if (this.total > 0 || this._paid > 0) throw new TabRuleError('A conta tem consumo: registe o pagamento para a fechar.');
+    this._status = 'CLOSED';
+    this.events.push(new TabClosedEvent(this.tenantId, this.id, this.tableId));
   }
 
   pullEvents(): DomainEvent[] {

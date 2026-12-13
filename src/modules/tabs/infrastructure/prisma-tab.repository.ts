@@ -53,6 +53,20 @@ export class PrismaTabRepository implements TabRepository, TabOpener {
     );
   }
 
+  async closeEmpty(tab: Tab) {
+    await this.prisma.withTenant(tab.tenantId, async (tx) => {
+      // Bloqueia a conta: um pedido ou pagamento que chegue ao mesmo tempo não fica órfão.
+      await tx.$queryRaw`SELECT id FROM tabs WHERE id = ${tab.id}::uuid FOR UPDATE`;
+      const [orders, payments] = await Promise.all([
+        tx.order.count({ where: { tabId: tab.id, status: { not: 'CANCELLED' } } }),
+        tx.payment.count({ where: { tabId: tab.id } }),
+      ]);
+      if (orders > 0 || payments > 0) throw new TabRuleError('A conta tem consumo: registe o pagamento para a fechar.');
+      const r = await tx.tab.updateMany({ where: { id: tab.id, status: 'OPEN' }, data: { status: 'CLOSED', closedAt: new Date() } });
+      if (r.count !== 1) throw new TabRuleError('A conta já está fechada.');
+    });
+  }
+
   async ensureOpenTab(tenantId: string, tableId: string, opts?: { people?: number; openedById?: string }) {
     const find = () => this.prisma.withTenant(tenantId, (tx) => tx.tab.findFirst({ where: { tableId, status: 'OPEN' }, select: { id: true } }));
     const existing = await find();

@@ -35,4 +35,16 @@ describe('Tab', () => {
     expect(() => closed.registerPayment({ method: 'CASH', amount: 1 })).toThrow('fechada');
     expect(() => tab(0).requestBill()).toThrow('vazia');
   });
+
+  it('fecha uma conta vazia sem pagamento', () => {
+    const t = tab(0);
+    t.closeEmpty();
+    expect(t.status).toBe('CLOSED');
+    expect(t.pullEvents().map((e) => e.name)).toEqual(['tabs.closed']);
+  });
+
+  it('não fecha sem pagamento uma conta com consumo', () => {
+    expect(() => tab(31900).closeEmpty()).toThrow('consumo');
+    expect(() => new Tab('x', 't1', 'm1', 'CLOSED', 0, 0, null).closeEmpty()).toThrow('fechada');
+  });
 });
