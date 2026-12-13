@@ -35,6 +35,8 @@ const RestaurantBody = z.object({
   receiptFooter: optText(80),
   openingHours: OpeningHoursSchema.nullable(),
   defaultPayment: z.enum(['CASH', 'MULTICAIXA_EXPRESS', 'CARD_TPA', 'TRANSFER']),
+  /** Taxa de serviço proposta ao cliente, em % (0 = sem taxa) */
+  serviceRate: z.number().int().min(0).max(20),
 });
 
 const ASSIGNABLE = ['MANAGER', 'CASHIER', 'WAITER', 'KITCHEN'] as const;
@@ -65,7 +67,7 @@ export class SettingsController {
     const menuUrl = tableUrl(r, 'TOKEN').replace(/\/t\/TOKEN.*$/, '');
     return {
       name: r.name, nif: r.nif, phone: r.phone, address: r.address, logoUrl: r.logoUrl, receiptFooter: r.receiptFooter,
-      openingHours: readHours(r.openingHours), defaultPayment: r.defaultPayment, plan: r.plan,
+      openingHours: readHours(r.openingHours), defaultPayment: r.defaultPayment, serviceRate: r.serviceRate, plan: r.plan,
       menuUrl, openNow: isOpenAt(r.openingHours),
     };
   }

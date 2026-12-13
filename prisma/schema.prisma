@@ -91,6 +91,8 @@ model Tenant {
   /// Fora do horário o menu QR mostra-se mas não aceita pedidos.
   openingHours     Json?         @map("opening_hours")
   defaultPayment   PaymentMethod @default(CARD_TPA) @map("default_payment")
+  /// Taxa de serviço em % (0 = sem taxa). Só entra na conta se o cliente aceitar (a caixa liga-a em cada conta).
+  serviceRate      Int           @default(0) @map("service_rate")
   createdAt        DateTime      @default(now()) @map("created_at")
   categories       Category[]
   dishes           Dish[]
@@ -268,6 +270,8 @@ model Tab {
   openedAt        DateTime    @default(now()) @map("opened_at")
   billRequestedAt DateTime?   @map("bill_requested_at")
   closedAt        DateTime?   @map("closed_at")
+  /// Taxa de serviço aplicada a esta conta, em % (0 = não aplicada). Calcula-se sobre o consumo.
+  serviceRate     Int         @default(0) @map("service_rate")
   tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   table           DiningTable @relation(fields: [tableId], references: [id])
   orders          Order[]

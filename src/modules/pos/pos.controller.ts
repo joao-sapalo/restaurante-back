@@ -10,6 +10,7 @@ import { InProcessEventBus } from '../../infrastructure/events/in-process-event-
 import type { DomainEvent } from '../../shared/domain-event';
 import { PlaceOrderError, PlaceOrderUseCase } from '../ordering/application/use-cases/place-order.use-case';
 import { AdvanceOrderUseCase, InvalidTransitionError, OrderNotFoundError } from '../ordering/application/use-cases/advance-order.use-case';
+import { PrismaTabRepository } from '../tabs/infrastructure/prisma-tab.repository';
 import { CloseEmptyTabUseCase, OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase, TabNotFoundError, TabRuleError } from '../tabs/application/tab-use-cases';
 
 const OpenBody = z.object({ people: z.number().int().min(1).max(50) });
@@ -25,6 +26,7 @@ const PaymentBody = z.object({
   reference: z.string().trim().max(40).regex(/^[0-9A-Za-z \-\/]*$/).optional(),
 });
 /** A sala confirma ou recusa os pedidos do QR e marca como servidos os que estão prontos. */
+const ServiceBody = z.object({ apply: z.boolean() });
 const StatusBody = z.object({ status: z.enum(['CONFIRMED', 'CANCELLED', 'SERVED']) });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -56,6 +58,7 @@ export class PosController {
     @Inject(RequestBillUseCase) private readonly requestBill: RequestBillUseCase,
     @Inject(RegisterPaymentUseCase) private readonly registerPayment: RegisterPaymentUseCase,
     @Inject(CloseEmptyTabUseCase) private readonly closeEmptyTab: CloseEmptyTabUseCase,
+    @Inject(PrismaTabRepository) private readonly tabs: PrismaTabRepository,
   ) {}
 
   private assertPosRole(staff: StaffClaims) {
@@ -76,7 +79,7 @@ export class PosController {
   @Get('tables/:tableId')
   async table(@Param('tableId', ParseUUIDPipe) tableId: string, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     this.assertPosRole(s);
-    const r = await this.queries.table(t.id, tableId);
+    const r = await this.queries.table(t.id, tableId, t.serviceRate);
     if (!r) throw new NotFoundException('Mesa não encontrada.');
     return r;
   }
@@ -123,6 +126,27 @@ export class PosController {
     this.assertPosRole(s);
     const input = parse(PaymentBody, body);
     return run(() => this.registerPayment.execute({ tenantId: t.id, tabId, staffId: s.sub, ...input }));
+  }
+
+  /** O cliente aceitou (ou recusou) a taxa de serviço que o restaurante propõe nas Definições. */
+  @Post('tabs/:tabId/service')
+  async service(@Param('tabId', ParseUUIDPipe) tabId: string, @Body() body: unknown, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+    this.assertPosRole(s);
+    const { apply } = parse(ServiceBody, body);
+    if (apply && t.serviceRate <= 0) throw new BadRequestException('O restaurante não usa taxa de serviço. Pode ligá-la em Definições → Restaurante.');
+    const r = await run(() => this.tabs.setServiceRate(t.id, tabId, apply ? t.serviceRate : 0));
+    if (!r) throw new NotFoundException('Conta não encontrada.');
+    await this.bus.publish([{ name: 'tabs.service_changed', tenantId: t.id, tableId: r.tableId, occurredAt: new Date() } as DomainEvent]);
+    return { serviceRate: r.serviceRate, service: r.service, total: r.total, remaining: r.total - r.paid };
+  }
+
+  /** Talão da conta: com a conta aberta serve para o cliente conferir; fechada, é o talão do pagamento. */
+  @Get('tabs/:tabId/receipt')
+  async receipt(@Param('tabId', ParseUUIDPipe) tabId: string, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+    this.assertPosRole(s);
+    const r = await this.queries.receipt(t.id, tabId);
+    if (!r) throw new NotFoundException('Conta não encontrada.');
+    return r;
   }
 
   /** Fecha uma conta sem consumo (mesa aberta por engano). Com consumo, a conta fecha-se pelo pagamento. */

@@ -9,6 +9,7 @@ export interface TenantContext {
   /** Horário (JSON validado em settings/opening-hours); null = sempre aberto */
   openingHours: unknown;
   defaultPayment: string;
+  serviceRate: number;
 }
 
 /** Endereços que nunca podem ser o slug de um restaurante. */
@@ -30,7 +31,7 @@ export class TenantDirectory {
     if (hit && hit.expires > Date.now()) return hit.value;
     const t = await this.prisma.tenant.findUnique({ where: { slug }, include: { brand: true } });
     const value: TenantContext | null = t
-      ? { id: t.id, slug: t.slug, name: t.name, currency: t.currency, status: t.status, brand: t.brand ? { slug: t.brand.slug, name: t.brand.name, tokens: t.brand.tokens } : null, logoUrl: t.logoUrl, openingHours: t.openingHours, defaultPayment: t.defaultPayment }
+      ? { id: t.id, slug: t.slug, name: t.name, currency: t.currency, status: t.status, brand: t.brand ? { slug: t.brand.slug, name: t.brand.name, tokens: t.brand.tokens } : null, logoUrl: t.logoUrl, openingHours: t.openingHours, defaultPayment: t.defaultPayment, serviceRate: t.serviceRate }
       : null;
     this.bySlug.set(slug, { value, expires: Date.now() + 60_000 });
     return value;

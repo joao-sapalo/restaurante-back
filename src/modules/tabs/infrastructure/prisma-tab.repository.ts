@@ -4,14 +4,31 @@ import { PrismaService, type Tx } from '../../../infrastructure/prisma/prisma.se
 import { Tab, TabRuleError, type NewPayment } from '../domain/tab.entity';
 import type { TabOpener, TabRepository } from '../domain/tab.repository';
 
-/** Total consumido (pedidos confirmados, não cancelados) e total pago de uma conta. */
-export async function tabTotals(tx: Tx, tabId: string): Promise<{ total: number; paid: number }> {
-  const [row] = await tx.$queryRaw<Array<{ total: bigint | null; paid: bigint | null }>>`
+/**
+ * Taxa de serviço sobre o consumo, arredondada ao kwanza inteiro (valores em cêntimos).
+ * Ex.: 30 900 Kz a 10% → 3 090 Kz.
+ */
+export function serviceAmount(items: number, rate: number): number {
+  return rate > 0 ? Math.round((items * rate) / 100 / 100) * 100 : 0;
+}
+
+export interface TabTotals { items: number; serviceRate: number; service: number; total: number; paid: number }
+
+/**
+ * Totais de uma conta: consumo (pedidos confirmados, não cancelados), taxa de serviço (se o cliente aceitou),
+ * total a pagar (consumo + taxa) e total já pago.
+ */
+export async function tabTotals(tx: Tx, tabId: string): Promise<TabTotals> {
+  const [row] = await tx.$queryRaw<Array<{ items: bigint | null; paid: bigint | null; rate: number | null }>>`
     SELECT
       (SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
-        WHERE o.tab_id = ${tabId}::uuid AND o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION')) AS total,
-      (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.tab_id = ${tabId}::uuid) AS paid`;
-  return { total: Number(row?.total ?? 0), paid: Number(row?.paid ?? 0) };
+        WHERE o.tab_id = ${tabId}::uuid AND o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION')) AS items,
+      (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.tab_id = ${tabId}::uuid) AS paid,
+      (SELECT service_rate FROM tabs WHERE id = ${tabId}::uuid) AS rate`;
+  const items = Number(row?.items ?? 0);
+  const serviceRate = Number(row?.rate ?? 0);
+  const service = serviceAmount(items, serviceRate);
+  return { items, serviceRate, service, total: items + service, paid: Number(row?.paid ?? 0) };
 }
 
 @Injectable()
@@ -47,6 +64,22 @@ export class PrismaTabRepository implements TabRepository, TabOpener {
         await tx.tab.update({ where: { id: tab.id }, data: { status: 'CLOSED', closedAt: new Date() } });
       }
       return { paymentId: created.id };
+    });
+  }
+
+  /**
+   * Liga ou desliga a taxa de serviço numa conta aberta. Só antes do primeiro pagamento,
+   * para que o total não mude depois de alguém já ter pago uma parte.
+   */
+  async setServiceRate(tenantId: string, tabId: string, rate: number) {
+    return this.prisma.withTenant(tenantId, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM tabs WHERE id = ${tabId}::uuid FOR UPDATE`;
+      const tab = await tx.tab.findUnique({ where: { id: tabId }, select: { status: true, tableId: true, _count: { select: { payments: true } } } });
+      if (!tab) return null;
+      if (tab.status !== 'OPEN') throw new TabRuleError('A conta já está fechada.');
+      if (tab._count.payments > 0) throw new TabRuleError('Esta conta já tem pagamentos: a taxa de serviço só se muda antes de começar a cobrar.');
+      await tx.tab.update({ where: { id: tabId }, data: { serviceRate: rate } });
+      return { tableId: tab.tableId, ...(await tabTotals(tx, tabId)) };
     });
   }
 

@@ -61,6 +61,8 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 ## Definições do restaurante (dono e gerente, no POS)
 - `/admin/settings/restaurant`: dados, horário, pagamento por defeito e mensagem do talão (`GET`/`PUT`); logótipo em `POST|DELETE …/logo`. Fora do horário, `POST /tables/:token/orders` responde 400 (o menu continua visível). Horário em hora de Angola; sem horário = sempre aberto.
 - `/admin/settings/staff`: equipa. Criar e `POST …/:id/pin` devolvem um PIN de 6 dígitos **uma só vez** (na base fica o scrypt). Bloquear (`PATCH {active:false}`) ou mudar a função termina a sessão da pessoa no pedido seguinte (o `StaffGuard` confirma na base, com 15 s de cache). O gerente não mexe no dono.
+- **Taxa de serviço:** `serviceRate` (0 a 20%) em `/admin/settings/restaurant`. Em cada conta, `POST /pos/tabs/:id/service {apply}` liga ou desliga, só antes do primeiro pagamento. A taxa soma-se ao consumo (arredondada ao kwanza) em todos os totais.
+- **Talão:** `GET /pos/tabs/:id/receipt` devolve os dados para imprimir (conta aberta = para conferir; fechada = talão do pagamento). Documento interno, não é factura AGT.
 - `/admin/tables`: criar, editar (`PATCH`), posições da planta (`PUT /layout`), tirar da sala (`DELETE`: fica inactiva e o QR morre; recusado com conta aberta) e novo QR (`POST /:id/rotate-qr`).
 
 ## Venda a vários restaurantes (portal do revendedor)
