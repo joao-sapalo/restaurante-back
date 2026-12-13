@@ -155,7 +155,7 @@ export class ProvisioningService {
   async addTables(id: string, count: number, actor: PlatformClaims) {
     const t = await this.find(id, actor);
     return this.prisma.withTenant(t.id, async (tx) => {
-      const last = await tx.diningTable.aggregate({ _max: { number: true }, _count: true });
+      const last = await tx.diningTable.aggregate({ where: { active: true }, _max: { number: true }, _count: true });
       const start = last._max.number ?? 0;
       const rows = Array.from({ length: count }, (_, i) => ({
         tenantId: t.id, number: start + i + 1, label: `Mesa ${start + i + 1}`, token: tableToken(), ...gridSlot(last._count + i),

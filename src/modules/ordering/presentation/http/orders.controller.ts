@@ -4,6 +4,7 @@ import { PlaceOrderError, PlaceOrderUseCase } from '../../application/use-cases/
 import { ORDER_REPOSITORY, OrderRepository } from '../../domain/repositories/order.repository';
 import { CurrentTenant } from '../../../tenancy/current-tenant.decorator';
 import type { TenantContext } from '../../../tenancy/tenant.middleware';
+import { isOpenAt } from '../../../settings/opening-hours';
 
 /** Validação na fronteira: tudo o que vem do cliente é não-confiável. */
 export const PlaceOrderBody = z.object({
@@ -37,6 +38,7 @@ export class OrdersController {
   @Post('tables/:tableToken/orders')
   async create(@Param('tableToken') tableToken: string, @Body() body: unknown, @CurrentTenant() tenant: TenantContext) {
     const input = parse(PlaceOrderBody, body);
+    if (!isOpenAt(tenant.openingHours)) throw new BadRequestException('O restaurante está fechado agora. Pode ver o menu, mas os pedidos só abrem no horário de funcionamento.');
     try {
       return await this.placeOrder.execute({ tenantId: tenant.id, table: { token: tableToken }, items: input.items, requiresConfirmation: true });
     } catch (e) {

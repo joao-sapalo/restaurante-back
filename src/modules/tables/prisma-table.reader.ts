@@ -8,11 +8,11 @@ export class PrismaTableReader implements TableReader {
 
   findByToken(tenantId: string, token: string) {
     return this.prisma.withTenant(tenantId, (tx) =>
-      tx.diningTable.findFirst({ where: { token }, select: { id: true, label: true } }),
+      tx.diningTable.findFirst({ where: { token, active: true }, select: { id: true, label: true } }),
     );
   }
 
   findById(tenantId: string, id: string) {
-    return this.prisma.withTenant(tenantId, (tx) => tx.diningTable.findUnique({ where: { id }, select: { id: true, label: true } }));
+    return this.prisma.withTenant(tenantId, (tx) => tx.diningTable.findFirst({ where: { id, active: true }, select: { id: true, label: true } }));
   }
 }

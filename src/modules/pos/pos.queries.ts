@@ -15,7 +15,7 @@ export class PosQueries {
 
   floor(tenantId: string) {
     return this.prisma.withTenant(tenantId, async (tx) => {
-      const tables = await tx.diningTable.findMany({ orderBy: { number: 'asc' } });
+      const tables = await tx.diningTable.findMany({ where: { active: true }, orderBy: { number: 'asc' } });
       const open = await tx.$queryRaw<Array<{ id: string; table_id: string; opened_at: Date; bill_requested_at: Date | null; people: number; total: bigint; paid: bigint }>>`
         SELECT t.id, t.table_id, t.opened_at, t.bill_requested_at, t.people,
           COALESCE((SELECT SUM(oi.unit_price * oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id

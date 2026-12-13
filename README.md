@@ -58,6 +58,11 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 - `.kitchen-codes.local.json`: códigos da cozinha. Na base só fica o hash (SHA-256).
 - `.portal-accounts.local.json`: contas de teste do portal (`plataforma@mesaviva.local` e `revenda.brasa@mesaviva.local`) com as palavras-passe. Também criadas por `pnpm db:seed:brands`.
 
+## Definições do restaurante (dono e gerente, no POS)
+- `/admin/settings/restaurant`: dados, horário, pagamento por defeito e mensagem do talão (`GET`/`PUT`); logótipo em `POST|DELETE …/logo`. Fora do horário, `POST /tables/:token/orders` responde 400 (o menu continua visível). Horário em hora de Angola; sem horário = sempre aberto.
+- `/admin/settings/staff`: equipa. Criar e `POST …/:id/pin` devolvem um PIN de 6 dígitos **uma só vez** (na base fica o scrypt). Bloquear (`PATCH {active:false}`) ou mudar a função termina a sessão da pessoa no pedido seguinte (o `StaffGuard` confirma na base, com 15 s de cache). O gerente não mexe no dono.
+- `/admin/tables`: criar, editar (`PATCH`), posições da planta (`PUT /layout`), tirar da sala (`DELETE`: fica inactiva e o QR morre; recusado com conta aberta) e novo QR (`POST /:id/rotate-qr`).
+
 ## Venda a vários restaurantes (portal do revendedor)
 - **Quem é quem:** a **plataforma** (vocês) gere as 9 marcas e as contas; cada **revendedor** pertence a uma marca e só vê e gere os restaurantes dessa marca; cada **restaurante** é um tenant isolado pelo RLS.
 - **Primeira conta da plataforma em produção:** `pnpm portal:user --email pessoa@empresa.ao --name "Nome"` (com `--brand slug` cria um revendedor). A palavra-passe temporária vai para `.portal-accounts.local.json`, não para o terminal. As contas seguintes criam-se no portal.

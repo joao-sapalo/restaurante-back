@@ -35,6 +35,7 @@ export class AuthController {
     for (const s of staff) {
       if (await verifyPin(parsed.data.pin, s.pinHash)) {
         this.failures.delete(key);
+        await this.prisma.withTenant(tenant.id, (tx) => tx.staffUser.update({ where: { id: s.id }, data: { lastLoginAt: new Date() } }));
         const token = this.tokens.sign({ sub: s.id, tid: tenant.id, name: s.name, role: s.role });
         return { token, staff: { id: s.id, name: s.name, role: s.role } };
       }

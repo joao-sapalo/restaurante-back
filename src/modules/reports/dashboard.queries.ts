@@ -88,7 +88,7 @@ export class DashboardQueries {
       };
       const [cur, prev] = [await kpi(p.cur), await kpi(p.prev)];
 
-      const [tables, openTabs] = await Promise.all([tx.diningTable.count(), tx.tab.count({ where: { status: 'OPEN' } })]);
+      const [tables, openTabs] = await Promise.all([tx.diningTable.count({ where: { active: true } }), tx.tab.count({ where: { status: 'OPEN' } })]);
 
       const payments = await tx.$queryRaw<Array<{ method: string; amount: bigint }>>`
         SELECT method::text, SUM(amount)::bigint AS amount FROM payments

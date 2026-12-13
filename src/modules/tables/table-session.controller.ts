@@ -33,7 +33,7 @@ export class TableSessionController {
 
   private async table(tenantId: string, token: string) {
     const table = await this.prisma.withTenant(tenantId, (tx) =>
-      tx.diningTable.findFirst({ where: { token }, select: { id: true, label: true, waiterCalledAt: true } }),
+      tx.diningTable.findFirst({ where: { token, active: true }, select: { id: true, label: true, waiterCalledAt: true } }),
     );
     if (!table) throw new NotFoundException('Mesa não encontrada. Leia de novo o QR da mesa.');
     return table;

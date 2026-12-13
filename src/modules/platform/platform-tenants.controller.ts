@@ -49,7 +49,7 @@ export class PlatformTenantsController {
       tenants.map((t) =>
         this.prisma.withTenant(t.id, async (tx) => {
           const [tables, orders, last, sales] = await Promise.all([
-            tx.diningTable.count(),
+            tx.diningTable.count({ where: { active: true } }),
             tx.order.count({ where: { createdAt: { gte: since }, status: { notIn: ['CANCELLED', 'PENDING_CONFIRMATION'] } } }),
             tx.order.findFirst({ orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
             tx.payment.aggregate({ where: { createdAt: { gte: since } }, _sum: { amount: true } }),
@@ -73,7 +73,7 @@ export class PlatformTenantsController {
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentPlatformUser() u: PlatformClaims) {
     const t = await this.provisioning.find(id, u);
     const { tables, staff } = await this.prisma.withTenant(t.id, async (tx) => ({
-      tables: await tx.diningTable.findMany({ orderBy: [{ zone: 'asc' }, { number: 'asc' }], select: { id: true, label: true, zone: true, token: true } }),
+      tables: await tx.diningTable.findMany({ where: { active: true }, orderBy: [{ zone: 'asc' }, { number: 'asc' }], select: { id: true, label: true, zone: true, token: true } }),
       staff: await tx.staffUser.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, name: true, role: true, active: true } }),
     }));
     return {
