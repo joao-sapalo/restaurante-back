@@ -7,6 +7,7 @@ import { PrismaClient, type StaffRole } from '@prisma/client';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { hashPin } from '../src/modules/identity/pin-hasher';
+import { tempPassword } from '../src/modules/identity/secrets';
 
 const prisma = new PrismaClient();
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -78,7 +79,7 @@ const BRANDS = {
 type SeedOptionGroup = { name: string; required: boolean; max: number; options: Array<{ label: string; price: number }> };
 type SeedDish = { name: string; description?: string; price: number; allergens?: string[]; available?: boolean; modelGlbUrl?: string; prepMinutes?: number; optionGroups?: SeedOptionGroup[] };
 type SeedTable = { n: number; zone: string; x: number; y: number; w: number; h: number; seats: number; round?: boolean };
-type SeedTenant = { slug: string; name: string; themeId: string; brand: keyof typeof BRANDS; tables: SeedTable[]; menu: Record<string, SeedDish[]>; staff: Array<{ name: string; role: StaffRole }> };
+type SeedTenant = { slug: string; name: string; brand: keyof typeof BRANDS; tables: SeedTable[]; menu: Record<string, SeedDish[]>; staff: Array<{ name: string; role: StaffRole }> };
 
 const sq = 132, rd = 112;
 const DEMO_TABLES: SeedTable[] = [
@@ -103,7 +104,7 @@ const DEMO_TABLES: SeedTable[] = [
 
 const TENANTS: SeedTenant[] = [
   {
-    slug: 'demo', name: 'Sabores da Banda', themeId: 't01', brand: 'brasa', tables: DEMO_TABLES,
+    slug: 'demo', name: 'Sabores da Banda', brand: 'brasa', tables: DEMO_TABLES,
     staff: [{ name: 'Ana M.', role: 'CASHIER' }, { name: 'João', role: 'WAITER' }, { name: 'Gerente', role: 'MANAGER' }],
     menu: {
       Pratos: [
@@ -141,7 +142,7 @@ const TENANTS: SeedTenant[] = [
     },
   },
   {
-    slug: 'marisqueira', name: 'Marisqueira da Ilha', themeId: 't02', brand: 'noir',
+    slug: 'marisqueira', name: 'Marisqueira da Ilha', brand: 'noir',
     tables: [
       { n: 1, zone: 'Sala', x: 40, y: 40, w: sq, h: sq, seats: 4 },
       { n: 2, zone: 'Sala', x: 220, y: 40, w: sq, h: sq, seats: 4 },
@@ -164,8 +165,22 @@ async function main() {
     const row = await prisma.brand.upsert({ where: { slug }, update: { name: b.name, tokens: b.tokens }, create: { slug, name: b.name, tokens: b.tokens } });
     brandIds[slug] = row.id;
   }
+  // Contas de TESTE do portal: uma da plataforma e um revendedor da marca Brasa (palavras-passe reaproveitadas entre seeds)
+  const accountsFile = '.portal-accounts.local.json';
+  const accounts: Record<string, { name: string; role: string; brand: string | null; password: string }> = existsSync(accountsFile) ? JSON.parse(readFileSync(accountsFile, 'utf8')) : {};
+  for (const a of [
+    { email: 'plataforma@mesaviva.local', name: 'Equipa MesaViva', role: 'ADMIN' as const, brand: null },
+    { email: 'revenda.brasa@mesaviva.local', name: 'Revendedor Brasa', role: 'RESELLER' as const, brand: 'brasa' },
+  ]) {
+    const password = accounts[a.email]?.password ?? tempPassword();
+    const data = { name: a.name, role: a.role, brandId: a.brand ? brandIds[a.brand] : null, passwordHash: await hashPin(password), active: true };
+    await prisma.platformUser.upsert({ where: { email: a.email }, update: data, create: { email: a.email, ...data } });
+    accounts[a.email] = { name: a.name, role: a.role, brand: a.brand, password };
+  }
+  writeFileSync(accountsFile, JSON.stringify(accounts, null, 2));
+
   if (process.argv.includes('--brands-only')) {
-    console.log('Marcas actualizadas (restaurantes, equipa e PINs ficaram como estavam).');
+    console.log('Marcas e contas de teste do portal actualizadas (restaurantes, equipa e PINs ficaram como estavam).');
     return;
   }
 
@@ -182,7 +197,7 @@ async function main() {
   for (const t of TENANTS) {
     const code = previousCodes[t.slug] ?? kitchenCode();
     kitchenCodes[t.slug] = code;
-    const data = { name: t.name, themeId: t.themeId, brandId: brandIds[t.brand], kitchenTokenHash: sha256(code.toUpperCase()) };
+    const data = { name: t.name, brandId: brandIds[t.brand], kitchenTokenHash: sha256(code.toUpperCase()) };
     const tenant = await prisma.tenant.upsert({ where: { slug: t.slug }, update: data, create: { slug: t.slug, ...data } });
 
     // PINs de teste únicos por restaurante
@@ -242,7 +257,7 @@ async function main() {
   writeFileSync('.kitchen-codes.local.json', JSON.stringify(kitchenCodes, null, 2));
   writeFileSync('.staff-pins.local.json', JSON.stringify(pins, null, 2));
   writeFileSync('.qr-links.local.json', JSON.stringify(qrLinks, null, 2));
-  console.log('Códigos da cozinha: .kitchen-codes.local.json · PINs da equipa: .staff-pins.local.json · Links dos QR: .qr-links.local.json');
+  console.log('Códigos da cozinha: .kitchen-codes.local.json · PINs da equipa: .staff-pins.local.json · Links dos QR: .qr-links.local.json · Contas do portal: '+'.portal-accounts.local.json');
 }
 
 main()

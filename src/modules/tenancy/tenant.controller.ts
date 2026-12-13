@@ -1,12 +1,26 @@
-import { Controller, Get } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Inject, NotFoundException, Query } from '@nestjs/common';
 import { CurrentTenant } from './current-tenant.decorator';
-import type { TenantContext } from './tenant.middleware';
+import { TenantDirectory, type TenantContext } from './tenant-directory';
 
-/** Dados públicos do restaurante: nome e tema escolhido (o frontend carrega esse tema). */
+/** Dados públicos do restaurante: nome, moeda e marca (cores, fonte, logótipo). */
 @Controller('tenant')
 export class TenantController {
   @Get()
   get(@CurrentTenant() t: TenantContext) {
-    return { slug: t.slug, name: t.name, themeId: t.themeId, currency: t.currency, brand: t.brand };
+    return { slug: t.slug, name: t.name, currency: t.currency, brand: t.brand };
+  }
+}
+
+/** Endereço → restaurante. Usado pelos frontends em produção (sabores.marcax.ao → sabores). */
+@Controller('resolve')
+export class ResolveController {
+  constructor(@Inject(TenantDirectory) private readonly directory: TenantDirectory) {}
+
+  @Get()
+  async resolve(@Query('host') host?: string) {
+    if (!host || host.length > 253) throw new BadRequestException('Indique o endereço (host).');
+    const slug = await this.directory.slugForHost(host);
+    if (!slug) throw new NotFoundException('Nenhum restaurante neste endereço.');
+    return { slug };
   }
 }

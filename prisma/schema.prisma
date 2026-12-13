@@ -18,10 +18,47 @@ model Brand {
   name      String
   /// Design tokens: cores, tipografia, raio, glifo do logótipo (ver packages/brand-tokens)
   tokens    Json
-  createdAt DateTime @default(now()) @map("created_at")
+  /// Domínio da marca (ex.: marcax.ao). Cada restaurante fica em {slug}.{domínio}
+  domain    String?        @unique
+  createdAt DateTime       @default(now()) @map("created_at")
   tenants   Tenant[]
+  users     PlatformUser[]
 
   @@map("brands")
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum TenantPlan {
+  ESSENCIAL
+  PROFISSIONAL
+  PREMIUM
+}
+
+enum PlatformRole {
+  /// Equipa da plataforma: vê e gere todas as marcas
+  ADMIN
+  /// Revendedor de uma marca: só vê e gere os restaurantes dessa marca
+  RESELLER
+}
+
+/// Conta do portal (plataforma ou revendedor). Sem RLS: não pertence a nenhum restaurante.
+model PlatformUser {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique
+  name         String
+  role         PlatformRole
+  brandId      String?      @map("brand_id") @db.Uuid
+  brand        Brand?       @relation(fields: [brandId], references: [id])
+  passwordHash String       @map("password_hash")
+  active       Boolean      @default(true)
+  lastLoginAt  DateTime?    @map("last_login_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  @@map("platform_users")
 }
 
 /// Restaurante (cliente do SaaS). Não tem RLS: é a tabela usada para resolver o tenant.
@@ -31,8 +68,18 @@ model Tenant {
   id               String        @id @default(uuid()) @db.Uuid
   slug             String        @unique
   name             String
-  themeId          String        @default("t01") @map("theme_id")
   currency         String        @default("AOA")
+  /// Suspenso: menu, caixa e cozinha deixam de funcionar; os dados ficam guardados
+  status           TenantStatus  @default(ACTIVE)
+  plan             TenantPlan    @default(ESSENCIAL)
+  suspendedAt      DateTime?     @map("suspended_at")
+  suspendReason    String?       @map("suspend_reason")
+  /// Domínio próprio do restaurante (opcional, ex.: menu.sabores.ao)
+  domain           String?       @unique
+  nif              String?
+  contactName      String?       @map("contact_name")
+  contactPhone     String?       @map("contact_phone")
+  contactEmail     String?       @map("contact_email")
   /// SHA-256 do código de emparelhamento dos ecrãs da cozinha (nunca guardar o código em claro)
   kitchenTokenHash String?       @map("kitchen_token_hash")
   createdAt        DateTime      @default(now()) @map("created_at")

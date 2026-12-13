@@ -1,4 +1,4 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from './infrastructure/prisma/prisma.service';
 import { InProcessEventBus } from './infrastructure/events/in-process-event-bus';
@@ -14,7 +14,13 @@ import { PrismaTabRepository } from './modules/tabs/infrastructure/prisma-tab.re
 import { TAB_OPENER, TAB_REPOSITORY, type TabOpener, type TabRepository } from './modules/tabs/domain/tab.repository';
 import { CloseEmptyTabUseCase, OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase } from './modules/tabs/application/tab-use-cases';
 import { TenantMiddleware } from './modules/tenancy/tenant.middleware';
-import { TenantController } from './modules/tenancy/tenant.controller';
+import { ResolveController, TenantController } from './modules/tenancy/tenant.controller';
+import { TenantDirectory } from './modules/tenancy/tenant-directory';
+import { PlatformGuard } from './modules/platform/platform-auth';
+import { PlatformAuthController } from './modules/platform/platform-auth.controller';
+import { PlatformTenantsController } from './modules/platform/platform-tenants.controller';
+import { PlatformAdminController } from './modules/platform/platform-admin.controller';
+import { ProvisioningService } from './modules/platform/provisioning.service';
 import { ProductsController } from './modules/catalog/presentation/products.controller';
 import { ProductAdmin } from './modules/catalog/infrastructure/product-admin';
 import { LocalMediaStorage } from './infrastructure/storage/media-storage';
@@ -37,9 +43,12 @@ import { TableSessionController } from './modules/tables/table-session.controlle
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController, TablesAdminController, TableSessionController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController, TablesAdminController, TableSessionController, ResolveController, PlatformAuthController, PlatformTenantsController, PlatformAdminController],
   providers: [
     PrismaService,
+    TenantDirectory,
+    PlatformGuard,
+    ProvisioningService,
     PrismaMenu,
     { provide: MENU_READER, useExisting: PrismaMenu },
     { provide: TABLE_READER, useClass: PrismaTableReader },
@@ -76,6 +85,10 @@ import { TableSessionController } from './modules/tables/table-session.controlle
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(TenantMiddleware).forRoutes('*');
+    // O portal e a resolução de endereços não pertencem a um restaurante
+    consumer
+      .apply(TenantMiddleware)
+      .exclude({ path: 'platform/(.*)', method: RequestMethod.ALL }, { path: 'resolve', method: RequestMethod.ALL })
+      .forRoutes('*');
   }
 }

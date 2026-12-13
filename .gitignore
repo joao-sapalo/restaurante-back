@@ -10,6 +10,7 @@ coverage
 .kitchen-codes.local.json
 .staff-pins.local.json
 .qr-links.local.json
+.portal-accounts.local.json
 infra/db/setup-local.sql
 
 # Média carregada em desenvolvimento

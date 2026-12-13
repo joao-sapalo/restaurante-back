@@ -1,34 +1,31 @@
-import { Inject, Injectable, NestMiddleware, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NestMiddleware, NotFoundException } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
-import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { TenantDirectory, type TenantContext } from './tenant-directory';
 
-export interface TenantContext { id: string; slug: string; name: string; themeId: string; currency: string; brand: { slug: string; name: string; tokens: unknown } | null }
+export type { TenantContext } from './tenant-directory';
 declare module 'express' {
   interface Request { tenant?: TenantContext }
 }
 
 /**
- * Resolve o restaurante de cada pedido HTTP.
- * Em desenvolvimento vem do header x-tenant; em produção virá do host ({slug}.mesaviva.app ou domínio próprio).
+ * Resolve o restaurante de cada pedido HTTP pelo header x-tenant (slug).
+ * Os frontends descobrem o slug pelo endereço (GET /resolve?host=…) ou, em desenvolvimento, pelo ?r=.
+ * Um restaurante suspenso deixa de responder (menu, caixa e cozinha); os dados ficam guardados.
  */
 @Injectable()
 export class TenantMiddleware implements NestMiddleware {
-  private readonly cache = new Map<string, { value: TenantContext; expires: number }>();
-
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(@Inject(TenantDirectory) private readonly directory: TenantDirectory) {}
 
   async use(req: Request, _res: Response, next: NextFunction) {
-    const slug = String(req.headers['x-tenant'] ?? 'demo').toLowerCase();
-    const hit = this.cache.get(slug);
-    if (hit && hit.expires > Date.now()) {
-      req.tenant = hit.value;
-      return next();
+    try {
+      const slug = String(req.headers['x-tenant'] ?? 'demo').toLowerCase();
+      const t = await this.directory.bySlugCached(slug);
+      if (!t) return next(new NotFoundException(`Restaurante não encontrado: ${slug}`));
+      if (t.status === 'SUSPENDED') return next(new ForbiddenException('Este restaurante está suspenso. Contacte o seu fornecedor do sistema.'));
+      req.tenant = t;
+      next();
+    } catch (e) {
+      next(e);
     }
-    const t = await this.prisma.tenant.findUnique({ where: { slug }, include: { brand: true } });
-    if (!t) return next(new NotFoundException(`Restaurante não encontrado: ${slug}`));
-    const value = { id: t.id, slug: t.slug, name: t.name, themeId: t.themeId, currency: t.currency, brand: t.brand ? { slug: t.brand.slug, name: t.brand.name, tokens: t.brand.tokens } : null };
-    this.cache.set(slug, { value, expires: Date.now() + 60_000 });
-    req.tenant = value;
-    next();
   }
 }

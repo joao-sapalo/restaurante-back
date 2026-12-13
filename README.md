@@ -56,6 +56,15 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 - `.staff-pins.local.json`: PINs da equipa. Na base só fica o hash (scrypt).
 - `.qr-links.local.json`: link do QR de cada mesa. Os tokens são aleatórios; o gerente renova-os em `POST /admin/tables/:id/rotate-qr`.
 - `.kitchen-codes.local.json`: códigos da cozinha. Na base só fica o hash (SHA-256).
+- `.portal-accounts.local.json`: contas de teste do portal (`plataforma@mesaviva.local` e `revenda.brasa@mesaviva.local`) com as palavras-passe. Também criadas por `pnpm db:seed:brands`.
+
+## Venda a vários restaurantes (portal do revendedor)
+- **Quem é quem:** a **plataforma** (vocês) gere as 9 marcas e as contas; cada **revendedor** pertence a uma marca e só vê e gere os restaurantes dessa marca; cada **restaurante** é um tenant isolado pelo RLS.
+- **Primeira conta da plataforma em produção:** `pnpm portal:user --email pessoa@empresa.ao --name "Nome"` (com `--brand slug` cria um revendedor). A palavra-passe temporária vai para `.portal-accounts.local.json`, não para o terminal. As contas seguintes criam-se no portal.
+- **Criar um restaurante** (`POST /platform/tenants`) faz tudo numa transacção: restaurante com a marca do revendedor, conta do dono com PIN de 6 dígitos, código da cozinha, mesas com QR aleatórios e, se pedido, um menu de exemplo. O PIN e o código só aparecem nessa resposta; na base fica o hash.
+- **Suspender** (`POST /platform/tenants/:id/suspend`) faz o menu, a caixa e a cozinha responderem 403; os dados ficam. `…/reactivate` desfaz.
+- **Endereços:** com o domínio da marca definido (ex.: `marcax.ao`), o menu de cada restaurante fica em `{slug}.marcax.ao` (DNS `*.marcax.ao` para o servidor do menu). Um restaurante pode ter domínio próprio. O menu descobre o restaurante em `GET /resolve?host=…`. Sem domínio, os links usam `MENU_DEV_URL` e `?r={slug}` (só desenvolvimento).
+- **Rotas:** `/platform/auth/*` (login, me, palavra-passe), `/platform/tenants` (lista, criar, ficha, editar, suspender, PIN do dono, código da cozinha, mais mesas), `/platform/brands`, `/platform/users` (só plataforma).
 
 ## Scripts
 | Comando | Para quê |
@@ -66,6 +75,7 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 | `pnpm test` | testes unitários e de integração. O de RLS precisa da base; sem ela é ignorado. |
 | `pnpm db:deploy` | aplica as migrações em produção, sem criar novas |
 | `pnpm db:studio` | explorar os dados |
+| `pnpm portal:user` | cria uma conta do portal (a primeira da plataforma, em produção) |
 
 ## Variáveis de ambiente
 | Variável | Obrigatória | Descrição |
@@ -76,13 +86,16 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 | `JWT_SECRET` | sim | assinatura das sessões da equipa, mínimo 32 caracteres |
 | `PORT` | não | porta HTTP (3001 por omissão) |
 | `PUBLIC_API_URL` | produção | endereço público da API, usado nos links da média |
-| `CORS_ORIGINS` | produção | domínios dos frontends, separados por vírgulas |
+| `CORS_ORIGINS` | produção | domínios fixos dos frontends (POS, KDS, portal), separados por vírgulas. Os endereços dos restaurantes (subdomínio da marca ou domínio próprio, em HTTPS) são aceites automaticamente |
+| `PLATFORM_MENU_DOMAIN` | não | domínio genérico para restaurantes cuja marca ainda não tem domínio (ex.: `mesaviva.app` → `{slug}.mesaviva.app`) |
+| `MENU_DEV_URL` | só em dev | endereço local do menu nos links dos QR (`http://localhost:3000`) |
 | `NODE_ENV` | produção | `production` torna o `CORS_ORIGINS` obrigatório |
 
 ## Deploy
 - **Servidor:** Node 22+ e pnpm 9. Em cada versão: `pnpm install --frozen-lockfile`, `pnpm db:generate`, `pnpm build`, `pnpm db:deploy` e `pnpm start` (corre `node dist/main.js`). Use um gestor de processos (por exemplo PM2 ou systemd) para manter a API ligada.
 - **Migrações:** `pnpm db:deploy` corre antes de arrancar a nova versão, com o `DATABASE_URL` do papel dono.
-- **CORS:** em produção, `CORS_ORIGINS` tem de listar os domínios onde o menu, o POS e o KDS estão publicados.
+- **CORS:** em produção, `CORS_ORIGINS` lista os domínios fixos do POS, do KDS e do portal. Os menus dos restaurantes não precisam de estar na lista.
+- **Domínios das marcas:** para cada marca, um registo DNS `*.{domínio}` para o servidor do menu, com certificado HTTPS wildcard.
 - **Média:** fica em `uploads/`, no disco do servidor. Em produção use um volume persistente até existir armazenamento na nuvem (está no plano).
 - **CI** (`.github/workflows/ci.yml`): instala, verifica tipos, compila, cria uma base Postgres real, aplica as migrações, corre o seed e corre os testes, incluindo o de isolamento entre restaurantes.
 

@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import { tableToken } from '../identity/secrets';
+import { tableUrl } from '../tenancy/tenant-directory';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { CurrentStaff, StaffGuard } from '../identity/staff-auth';
 import type { StaffClaims } from '../identity/token.service';
@@ -8,7 +9,7 @@ import type { TenantContext } from '../tenancy/tenant.middleware';
 import { assertManager } from '../catalog/presentation/products.controller';
 
 /** Token do QR: 128 bits aleatórios. Impossível de adivinhar, por isso só quem está na mesa o tem. */
-export const newTableToken = () => randomBytes(16).toString('hex');
+export const newTableToken = tableToken;
 
 /**
  * QR das mesas, para o dono e o gerente.
@@ -21,14 +22,17 @@ export class TablesAdminController {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @Get()
-  list(@CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+  async list(@CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     assertManager(s);
-    return this.prisma.withTenant(t.id, (tx) =>
+    const row = await this.prisma.tenant.findUniqueOrThrow({ where: { id: t.id }, select: { slug: true, domain: true, brand: { select: { domain: true } } } });
+    const tables = await this.prisma.withTenant(t.id, (tx) =>
       tx.diningTable.findMany({
         orderBy: [{ zone: 'asc' }, { number: 'asc' }],
         select: { id: true, number: true, label: true, zone: true, seats: true, token: true },
       }),
     );
+    // url: o link que vai no QR (domínio do restaurante ou da marca; ?r= em desenvolvimento)
+    return tables.map((m) => ({ ...m, url: tableUrl(row, m.token) }));
   }
 
   @Post(':id/rotate-qr')
