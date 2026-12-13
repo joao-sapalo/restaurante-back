@@ -8,7 +8,14 @@ import type { TenantContext } from '../../../tenancy/tenant.middleware';
 /** Validação na fronteira: tudo o que vem do cliente é não-confiável. */
 export const PlaceOrderBody = z.object({
   items: z
-    .array(z.object({ dishId: z.string().uuid(), quantity: z.number().int().min(1).max(50), notes: z.string().max(200).optional() }))
+    .array(
+      z.object({
+        dishId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(50),
+        notes: z.string().max(200).optional(),
+        options: z.array(z.object({ group: z.string().max(60), label: z.string().max(60) })).max(30).optional(),
+      }),
+    )
     .min(1)
     .max(100),
 });
@@ -26,11 +33,12 @@ export class OrdersController {
     @Inject(ORDER_REPOSITORY) private readonly orders: OrderRepository,
   ) {}
 
+  /** Pedido feito pelo cliente no QR: fica à espera que o empregado o confirme antes de ir para a cozinha. */
   @Post('tables/:tableToken/orders')
   async create(@Param('tableToken') tableToken: string, @Body() body: unknown, @CurrentTenant() tenant: TenantContext) {
     const input = parse(PlaceOrderBody, body);
     try {
-      return await this.placeOrder.execute({ tenantId: tenant.id, table: { token: tableToken }, items: input.items, requiresConfirmation: false });
+      return await this.placeOrder.execute({ tenantId: tenant.id, table: { token: tableToken }, items: input.items, requiresConfirmation: true });
     } catch (e) {
       if (e instanceof PlaceOrderError) throw new BadRequestException(e.message);
       throw e;

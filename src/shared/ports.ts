@@ -11,7 +11,19 @@ export interface MenuReader {
    * Devolve preço, nome e visibilidade actuais dos pratos (nunca confiar no que o cliente envia).
    * showInMenu: visível no menu QR; showInPos: visível na caixa.
    */
-  getDishes(tenantId: string, dishIds: string[]): Promise<Array<{ id: string; name: string; price: number; currency: string; available: boolean; showInMenu: boolean; showInPos: boolean }>>;
+  getDishes(tenantId: string, dishIds: string[]): Promise<MenuDish[]>;
+}
+export interface DishOptionGroup {
+  name: string;
+  required: boolean;
+  /** Máximo de opções que se podem escolher neste grupo */
+  max: number;
+  options: Array<{ label: string; price: number }>;
+}
+export interface MenuDish {
+  id: string; name: string; price: number; currency: string;
+  available: boolean; showInMenu: boolean; showInPos: boolean;
+  optionGroups: DishOptionGroup[];
 }
 export interface TableReader {
   /** Resolve o token do QR para a mesa do tenant. O token é aleatório (128 bits) e o gerente pode renová-lo. */

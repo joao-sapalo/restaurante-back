@@ -13,7 +13,7 @@ export class KitchenQueries {
       tx.order.findMany({
         where: { status: { in: [...ACTIVE_STATUSES] } },
         orderBy: { createdAt: 'asc' },
-        include: { table: { select: { label: true } }, items: { select: { name: true, quantity: true, notes: true } } },
+        include: { table: { select: { label: true } }, items: { select: { name: true, quantity: true, notes: true, options: true } } },
       }),
     );
     return rows.map((o) => ({
@@ -23,7 +23,8 @@ export class KitchenQueries {
       status: o.status,
       createdAt: o.createdAt.toISOString(),
       updatedAt: o.updatedAt.toISOString(),
-      items: o.items,
+      // As opções (acompanhamento, extras) aparecem na cozinha como texto curto
+      items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, notes: i.notes, options: Array.isArray(i.options) ? (i.options as Array<{ label: string }>).map((x) => x.label) : [] })),
     }));
   }
 }

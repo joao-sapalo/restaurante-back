@@ -4,12 +4,12 @@ import { PrismaService, type Tx } from '../../../infrastructure/prisma/prisma.se
 import { Tab, TabRuleError, type NewPayment } from '../domain/tab.entity';
 import type { TabOpener, TabRepository } from '../domain/tab.repository';
 
-/** Total consumido (pedidos não cancelados) e total pago de uma conta. */
+/** Total consumido (pedidos confirmados, não cancelados) e total pago de uma conta. */
 export async function tabTotals(tx: Tx, tabId: string): Promise<{ total: number; paid: number }> {
   const [row] = await tx.$queryRaw<Array<{ total: bigint | null; paid: bigint | null }>>`
     SELECT
       (SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
-        WHERE o.tab_id = ${tabId}::uuid AND o.status <> 'CANCELLED') AS total,
+        WHERE o.tab_id = ${tabId}::uuid AND o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION')) AS total,
       (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.tab_id = ${tabId}::uuid) AS paid`;
   return { total: Number(row?.total ?? 0), paid: Number(row?.paid ?? 0) };
 }
@@ -31,6 +31,9 @@ export class PrismaTabRepository implements TabRepository, TabOpener {
     return this.prisma.withTenant(tab.tenantId, async (tx) => {
       // Bloqueia a conta para que dois pagamentos simultâneos não paguem a mais.
       await tx.$queryRaw`SELECT id FROM tabs WHERE id = ${tab.id}::uuid FOR UPDATE`;
+      // Um pedido do QR por confirmar ficaria fora da conta: resolve-se antes de cobrar.
+      const pending = await tx.order.count({ where: { tabId: tab.id, status: 'PENDING_CONFIRMATION' } });
+      if (pending > 0) throw new TabRuleError('Há pedidos do QR por confirmar nesta mesa. Confirme-os ou recuse-os antes de cobrar.');
       const { total, paid } = await tabTotals(tx, tab.id);
       if (paid + payment.amount > total) throw new TabRuleError('A conta mudou entretanto. Actualize e tente de novo.');
 

@@ -7,6 +7,7 @@ import { CurrentTenant } from '../tenancy/current-tenant.decorator';
 import type { TenantContext } from '../tenancy/tenant.middleware';
 import { PosQueries } from './pos.queries';
 import { InProcessEventBus } from '../../infrastructure/events/in-process-event-bus';
+import type { DomainEvent } from '../../shared/domain-event';
 import { PlaceOrderError, PlaceOrderUseCase } from '../ordering/application/use-cases/place-order.use-case';
 import { AdvanceOrderUseCase, InvalidTransitionError, OrderNotFoundError } from '../ordering/application/use-cases/advance-order.use-case';
 import { CloseEmptyTabUseCase, OpenTabUseCase, RegisterPaymentUseCase, RequestBillUseCase, TabNotFoundError, TabRuleError } from '../tabs/application/tab-use-cases';
@@ -23,7 +24,8 @@ const PaymentBody = z.object({
   /** Nº do talão do TPA ou da operação (opcional) */
   reference: z.string().trim().max(40).regex(/^[0-9A-Za-z \-\/]*$/).optional(),
 });
-const ServeBody = z.object({ status: z.literal('SERVED') });
+/** A sala confirma ou recusa os pedidos do QR e marca como servidos os que estão prontos. */
+const StatusBody = z.object({ status: z.enum(['CONFIRMED', 'CANCELLED', 'SERVED']) });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -96,8 +98,18 @@ export class PosController {
   @Patch('orders/:orderId/status')
   serve(@Param('orderId', ParseUUIDPipe) orderId: string, @Body() body: unknown, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     this.assertPosRole(s);
-    const { status } = parse(ServeBody, body);
+    const { status } = parse(StatusBody, body);
     return run(() => this.advanceOrder.execute({ tenantId: t.id, orderId, to: status }));
+  }
+
+  /** Alguém da sala foi à mesa que chamou pelo QR. */
+  @Post('tables/:tableId/waiter-answered')
+  async waiterAnswered(@Param('tableId', ParseUUIDPipe) tableId: string, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+    this.assertPosRole(s);
+    const ok = await this.queries.answerWaiterCall(t.id, tableId);
+    if (!ok) throw new NotFoundException('Mesa não encontrada.');
+    await this.bus.publish([{ name: 'tables.waiter_answered', tenantId: t.id, tableId, occurredAt: new Date() } as DomainEvent]);
+    return { ok: true };
   }
 
   @Post('tabs/:tabId/request-bill')

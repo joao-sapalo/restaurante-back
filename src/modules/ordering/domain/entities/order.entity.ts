@@ -11,7 +11,10 @@ export interface OrderItem {
   unitPrice: Money;
   quantity: number;
   notes?: string;
+  /** Opções escolhidas; o preço de cada uma já está incluído em unitPrice */
+  options?: ChosenOption[];
 }
+export interface ChosenOption { group: string; label: string; price: number }
 
 /** Transições permitidas: a máquina de estados do pedido vive no domínio. */
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {

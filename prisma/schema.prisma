@@ -26,34 +26,34 @@ model Brand {
 
 /// Restaurante (cliente do SaaS). Não tem RLS: é a tabela usada para resolver o tenant.
 model Tenant {
-  brandId    String?    @map("brand_id") @db.Uuid
-  brand      Brand?     @relation(fields: [brandId], references: [id])
-  id         String     @id @default(uuid()) @db.Uuid
-  slug       String     @unique
-  name       String
-  themeId    String     @default("t01") @map("theme_id")
-  currency   String     @default("AOA")
+  brandId          String?       @map("brand_id") @db.Uuid
+  brand            Brand?        @relation(fields: [brandId], references: [id])
+  id               String        @id @default(uuid()) @db.Uuid
+  slug             String        @unique
+  name             String
+  themeId          String        @default("t01") @map("theme_id")
+  currency         String        @default("AOA")
   /// SHA-256 do código de emparelhamento dos ecrãs da cozinha (nunca guardar o código em claro)
-  kitchenTokenHash String? @map("kitchen_token_hash")
-  createdAt  DateTime   @default(now()) @map("created_at")
-  categories Category[]
-  dishes     Dish[]
-  tables     DiningTable[]
-  orders     Order[]
-  staff      StaffUser[]
-  tabs       Tab[]
-  payments   Payment[]
+  kitchenTokenHash String?       @map("kitchen_token_hash")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  categories       Category[]
+  dishes           Dish[]
+  tables           DiningTable[]
+  orders           Order[]
+  staff            StaffUser[]
+  tabs             Tab[]
+  payments         Payment[]
 
   @@map("tenants")
 }
 
 model Category {
-  id        String  @id @default(uuid()) @db.Uuid
-  tenantId  String  @map("tenant_id") @db.Uuid
-  name      String
-  position  Int     @default(0)
-  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  dishes    Dish[]
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name     String
+  position Int    @default(0)
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dishes   Dish[]
 
   @@index([tenantId])
   @@map("categories")
@@ -96,22 +96,24 @@ model Dish {
 
 /// Mesa física. O token vai no QR (será assinado e rotativo no módulo Tables).
 model DiningTable {
-  id       String  @id @default(uuid()) @db.Uuid
-  tenantId String  @map("tenant_id") @db.Uuid
-  label    String
-  token    String
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  label          String
+  token          String
   /// Planta da sala (POS)
-  number   Int     @default(0)
-  zone     String  @default("Sala principal")
-  seats    Int     @default(4)
-  shape    String  @default("RECT") // RECT | ROUND
-  posX     Int     @default(0) @map("pos_x")
-  posY     Int     @default(0) @map("pos_y")
-  width    Int     @default(132)
-  height   Int     @default(132)
-  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  orders   Order[]
-  tabs     Tab[]
+  number         Int       @default(0)
+  zone           String    @default("Sala principal")
+  seats          Int       @default(4)
+  shape          String    @default("RECT") // RECT | ROUND
+  posX           Int       @default(0) @map("pos_x")
+  posY           Int       @default(0) @map("pos_y")
+  width          Int       @default(132)
+  height         Int       @default(132)
+  /// O cliente chamou o empregado pelo QR; limpa-se quando alguém da sala atende
+  waiterCalledAt DateTime? @map("waiter_called_at")
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orders         Order[]
+  tabs           Tab[]
 
   @@unique([tenantId, token])
   @@map("dining_tables")
@@ -127,20 +129,22 @@ enum OrderStatus {
 }
 
 model Order {
-  id        String      @id @db.Uuid
-  tenantId  String      @map("tenant_id") @db.Uuid
-  tableId   String      @map("table_id") @db.Uuid
-  tabId     String?     @map("tab_id") @db.Uuid
-  status    OrderStatus
-  currency  String
-  createdAt DateTime    @default(now()) @map("created_at")
-  updatedAt DateTime    @updatedAt @map("updated_at")
+  id          String      @id @db.Uuid
+  tenantId    String      @map("tenant_id") @db.Uuid
+  tableId     String      @map("table_id") @db.Uuid
+  tabId       String?     @map("tab_id") @db.Uuid
+  status      OrderStatus
+  currency    String
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
   /// Quando a cozinha o marcou como pronto (tempo de cozinha = readyAt - createdAt)
-  readyAt   DateTime?   @map("ready_at")
-  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  table     DiningTable @relation(fields: [tableId], references: [id])
-  tab       Tab?        @relation(fields: [tabId], references: [id])
-  items     OrderItem[]
+  /// Quando o empregado confirmou (pedidos do QR) ou quando foi lançado já confirmado (POS)
+  confirmedAt DateTime?   @map("confirmed_at")
+  readyAt     DateTime?   @map("ready_at")
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  table       DiningTable @relation(fields: [tableId], references: [id])
+  tab         Tab?        @relation(fields: [tabId], references: [id])
+  items       OrderItem[]
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -156,6 +160,8 @@ model OrderItem {
   unitPrice Int     @map("unit_price")
   quantity  Int
   notes     String?
+  /// Opções escolhidas: [{ group, label, price }]. O preço já está somado em unitPrice.
+  options   Json    @default("[]")
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   dish      Dish    @relation(fields: [dishId], references: [id])
 
@@ -194,16 +200,16 @@ enum TabStatus {
 /// Conta de uma mesa: abre com o primeiro pedido, fecha quando está toda paga.
 /// Só pode haver UMA conta aberta por mesa (índice único parcial na migração).
 model Tab {
-  id              String    @id @default(uuid()) @db.Uuid
-  tenantId        String    @map("tenant_id") @db.Uuid
-  tableId         String    @map("table_id") @db.Uuid
-  status          TabStatus @default(OPEN)
-  people          Int       @default(1)
-  openedById      String?   @map("opened_by_id") @db.Uuid
-  openedAt        DateTime  @default(now()) @map("opened_at")
-  billRequestedAt DateTime? @map("bill_requested_at")
-  closedAt        DateTime? @map("closed_at")
-  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id              String      @id @default(uuid()) @db.Uuid
+  tenantId        String      @map("tenant_id") @db.Uuid
+  tableId         String      @map("table_id") @db.Uuid
+  status          TabStatus   @default(OPEN)
+  people          Int         @default(1)
+  openedById      String?     @map("opened_by_id") @db.Uuid
+  openedAt        DateTime    @default(now()) @map("opened_at")
+  billRequestedAt DateTime?   @map("bill_requested_at")
+  closedAt        DateTime?   @map("closed_at")
+  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   table           DiningTable @relation(fields: [tableId], references: [id])
   orders          Order[]
   payments        Payment[]

@@ -71,18 +71,18 @@ export class DashboardQueries {
       const hourly = await tx.$queryRaw<Array<{ hour: Date; amount: bigint }>>`
         SELECT date_trunc('hour', o.created_at) AS hour, SUM(oi.unit_price * oi.quantity)::bigint AS amount
         FROM orders o JOIN order_items oi ON oi.order_id = o.id
-        WHERE o.status <> 'CANCELLED' AND o.created_at >= ${ts(Math.min(p.prev.start, p.cur.start))}::timestamp AND o.created_at < ${ts(Math.max(p.cur.end, p.prevFull.end))}::timestamp
+        WHERE o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION') AND o.created_at >= ${ts(Math.min(p.prev.start, p.cur.start))}::timestamp AND o.created_at < ${ts(Math.max(p.cur.end, p.prevFull.end))}::timestamp
         GROUP BY 1`;
 
       const kpi = async (w: Window) => {
         const [r] = await tx.$queryRaw<Array<{ sales: bigint | null; orders: bigint; tickets: bigint; kitchen: number | null }>>`
           SELECT
             (SELECT SUM(oi.unit_price * oi.quantity) FROM orders o JOIN order_items oi ON oi.order_id = o.id
-              WHERE o.status <> 'CANCELLED' AND o.created_at >= ${ts(w.start)}::timestamp AND o.created_at < ${ts(w.end)}::timestamp)::bigint AS sales,
+              WHERE o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION') AND o.created_at >= ${ts(w.start)}::timestamp AND o.created_at < ${ts(w.end)}::timestamp)::bigint AS sales,
             COUNT(*) AS orders,
             COUNT(DISTINCT COALESCE(o.tab_id, o.id)) AS tickets,
             (AVG(EXTRACT(EPOCH FROM (o.ready_at - o.created_at))) FILTER (WHERE o.ready_at IS NOT NULL) / 60)::float AS kitchen
-          FROM orders o WHERE o.status <> 'CANCELLED' AND o.created_at >= ${ts(w.start)}::timestamp AND o.created_at < ${ts(w.end)}::timestamp`;
+          FROM orders o WHERE o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION') AND o.created_at >= ${ts(w.start)}::timestamp AND o.created_at < ${ts(w.end)}::timestamp`;
         const sales = Number(r?.sales ?? 0), tickets = Number(r?.tickets ?? 0);
         return { sales, orders: Number(r?.orders ?? 0), avgTicket: tickets ? Math.round(sales / tickets) : 0, kitchenMinutes: r?.kitchen == null ? null : Math.round(r.kitchen) };
       };
@@ -98,7 +98,7 @@ export class DashboardQueries {
       const top = await tx.$queryRaw<Array<{ dish_id: string; name: string; qty: bigint; amount: bigint }>>`
         SELECT oi.dish_id, MAX(oi.name) AS name, SUM(oi.quantity)::bigint AS qty, SUM(oi.unit_price * oi.quantity)::bigint AS amount
         FROM orders o JOIN order_items oi ON oi.order_id = o.id
-        WHERE o.status <> 'CANCELLED' AND o.created_at >= ${ts(p.cur.start)}::timestamp AND o.created_at < ${ts(p.cur.end)}::timestamp
+        WHERE o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION') AND o.created_at >= ${ts(p.cur.start)}::timestamp AND o.created_at < ${ts(p.cur.end)}::timestamp
         GROUP BY oi.dish_id ORDER BY amount DESC LIMIT 5`;
 
       // ---------- alertas (estado actual, não dependem do período) ----------
@@ -109,7 +109,7 @@ export class DashboardQueries {
       });
       const bills = await tx.$queryRaw<Array<{ label: string; requested: Date; remaining: bigint }>>`
         SELECT dt.label, t.bill_requested_at AS requested,
-          (COALESCE((SELECT SUM(oi.unit_price * oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.tab_id = t.id AND o.status <> 'CANCELLED'), 0)
+          (COALESCE((SELECT SUM(oi.unit_price * oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.tab_id = t.id AND o.status NOT IN ('CANCELLED', 'PENDING_CONFIRMATION')), 0)
            - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.tab_id = t.id), 0))::bigint AS remaining
         FROM tabs t JOIN dining_tables dt ON dt.id = t.table_id
         WHERE t.status = 'OPEN' AND t.bill_requested_at < ${ts(now - LATE_BILL_MIN * 60_000)}::timestamp ORDER BY t.bill_requested_at ASC`;
