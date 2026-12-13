@@ -47,4 +47,9 @@ describe('Tab', () => {
     expect(() => tab(31900).closeEmpty()).toThrow('consumo');
     expect(() => new Tab('x', 't1', 'm1', 'CLOSED', 0, 0, null).closeEmpty()).toThrow('fechada');
   });
+
+  it('guarda a referência do TPA, mas não em numerário', () => {
+    expect(tab().registerPayment({ method: 'CARD_TPA', amount: 1000, reference: ' 004521 ' }).reference).toBe('004521');
+    expect(tab().registerPayment({ method: 'CASH', amount: 1000, reference: '004521' }).reference).toBeUndefined();
+  });
 });

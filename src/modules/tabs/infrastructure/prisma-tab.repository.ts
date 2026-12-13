@@ -37,7 +37,7 @@ export class PrismaTabRepository implements TabRepository, TabOpener {
       const created = await tx.payment.create({
         data: {
           tenantId: tab.tenantId, tabId: tab.id, method: payment.method, amount: payment.amount,
-          received: payment.received, change: payment.change, customerNif: payment.customerNif, createdById: staffId,
+          received: payment.received, change: payment.change, customerNif: payment.customerNif, reference: payment.reference, createdById: staffId,
         },
       });
       if (paid + payment.amount === total) {

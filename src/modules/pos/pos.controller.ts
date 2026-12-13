@@ -20,6 +20,8 @@ const PaymentBody = z.object({
   amount: z.number().int().positive(),
   received: z.number().int().positive().optional(),
   customerNif: z.string().regex(/^[0-9A-Z]{9,14}$/).optional(),
+  /** Nº do talão do TPA ou da operação (opcional) */
+  reference: z.string().trim().max(40).regex(/^[0-9A-Za-z \-\/]*$/).optional(),
 });
 const ServeBody = z.object({ status: z.literal('SERVED') });
 

@@ -48,7 +48,7 @@ export class CloseEmptyTabUseCase {
 export class RegisterPaymentUseCase {
   constructor(private readonly tabs: TabRepository, private readonly events: EventPublisher) {}
 
-  async execute(input: { tenantId: string; tabId: string; staffId: string | null; method: PaymentMethod; amount: number; received?: number; customerNif?: string }) {
+  async execute(input: { tenantId: string; tabId: string; staffId: string | null; method: PaymentMethod; amount: number; received?: number; customerNif?: string; reference?: string }) {
     const tab = await this.tabs.findById(input.tenantId, input.tabId);
     if (!tab) throw new TabNotFoundError('Conta não encontrada.');
     const payment = tab.registerPayment(input);

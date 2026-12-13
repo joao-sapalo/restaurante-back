@@ -14,7 +14,7 @@ export interface MenuReader {
   getDishes(tenantId: string, dishIds: string[]): Promise<Array<{ id: string; name: string; price: number; currency: string; available: boolean; showInMenu: boolean; showInPos: boolean }>>;
 }
 export interface TableReader {
-  /** Resolve o token do QR para a mesa do tenant. TODO: validar assinatura e rotação do token. */
+  /** Resolve o token do QR para a mesa do tenant. O token é aleatório (128 bits) e o gerente pode renová-lo. */
   findByToken(tenantId: string, token: string): Promise<{ id: string; label: string } | null>;
   findById(tenantId: string, id: string): Promise<{ id: string; label: string } | null>;
 }

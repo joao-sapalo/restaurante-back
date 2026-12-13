@@ -229,6 +229,8 @@ model Payment {
   received    Int?
   change      Int?
   customerNif String?       @map("customer_nif")
+  /// Nº do talão do TPA, da operação Multicaixa Express ou da transferência (para conferir o fecho do dia)
+  reference   String?       @db.VarChar(40)
   createdById String?       @map("created_by_id") @db.Uuid
   createdAt   DateTime      @default(now()) @map("created_at")
   tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)

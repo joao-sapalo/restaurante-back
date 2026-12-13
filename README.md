@@ -54,6 +54,7 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 
 **Credenciais de desenvolvimento**, geradas pelo seed e fora do git:
 - `.staff-pins.local.json`: PINs da equipa. Na base só fica o hash (scrypt).
+- `.qr-links.local.json`: link do QR de cada mesa. Os tokens são aleatórios; o gerente renova-os em `POST /admin/tables/:id/rotate-qr`.
 - `.kitchen-codes.local.json`: códigos da cozinha. Na base só fica o hash (SHA-256).
 
 ## Scripts

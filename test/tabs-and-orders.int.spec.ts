@@ -12,6 +12,8 @@ import { PrismaMenu } from '../src/modules/catalog/infrastructure/prisma-menu';
 import { PrismaTabRepository } from '../src/modules/tabs/infrastructure/prisma-tab.repository';
 import { PlaceOrderUseCase } from '../src/modules/ordering/application/use-cases/place-order.use-case';
 import { InMemoryOrderRepository } from '../src/modules/ordering/infrastructure/persistence/in-memory-order.repository';
+import { PrismaTableReader } from '../src/modules/tables/prisma-table.reader';
+import { newTableToken } from '../src/modules/tables/tables-admin.controller';
 
 try {
   process.loadEnvFile('.env');
@@ -81,5 +83,18 @@ describe.skipIf(!hasDb)('Contas e pedidos (base real)', () => {
     await expect(tabs.closeEmpty(tab)).rejects.toThrow('consumo'); // ...mas a base vê o pedido activo
     const row = await prisma.withTenant(tenantId, (tx) => tx.tab.findUniqueOrThrow({ where: { id: tabId } }));
     expect(row.status).toBe('OPEN');
+  });
+
+  it('nenhuma mesa usa tokens previsíveis, e renovar o token invalida o QR antigo', async () => {
+    const tokens = await prisma.withTenant(tenantId, (tx) => tx.diningTable.findMany({ where: { id: { not: tableId } }, select: { token: true } }));
+    expect(tokens.length).toBeGreaterThan(0);
+    expect(tokens.every((t) => /^[0-9a-f]{32}$/.test(t.token))).toBe(true);
+
+    const reader = new PrismaTableReader(prisma);
+    expect(await reader.findByToken(tenantId, token)).toMatchObject({ id: tableId });
+    const fresh = newTableToken();
+    await prisma.withTenant(tenantId, (tx) => tx.diningTable.update({ where: { id: tableId }, data: { token: fresh } }));
+    expect(await reader.findByToken(tenantId, token)).toBeNull();
+    expect(await reader.findByToken(tenantId, fresh)).toMatchObject({ id: tableId });
   });
 });

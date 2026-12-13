@@ -12,6 +12,7 @@ export interface NewPayment {
   received?: number;
   change?: number;
   customerNif?: string;
+  reference?: string;
 }
 
 /**
@@ -48,7 +49,7 @@ export class Tab {
     this.events.push(new BillRequestedEvent(this.tenantId, this.id, this.tableId));
   }
 
-  registerPayment(input: { method: PaymentMethod; amount: number; received?: number; customerNif?: string }): NewPayment {
+  registerPayment(input: { method: PaymentMethod; amount: number; received?: number; customerNif?: string; reference?: string }): NewPayment {
     this.assertOpen();
     const { method, amount } = input;
     if (!Number.isInteger(amount) || amount <= 0) throw new TabRuleError('Valor de pagamento inválido.');
@@ -69,7 +70,9 @@ export class Tab {
       this._status = 'CLOSED';
       this.events.push(new TabClosedEvent(this.tenantId, this.id, this.tableId));
     }
-    return { method, amount, received, change, customerNif: input.customerNif || undefined };
+    // A referência só faz sentido em pagamentos electrónicos (talão do TPA, Multicaixa Express, transferência).
+    const reference = method === 'CASH' ? undefined : input.reference?.trim() || undefined;
+    return { method, amount, received, change, customerNif: input.customerNif || undefined, reference };
   }
 
   /** Fecha uma conta sem consumo nem pagamentos, para libertar a mesa. */

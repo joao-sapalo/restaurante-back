@@ -4,7 +4,7 @@
  * Gera códigos/PINs de TESTE em ficheiros locais (fora do git).
  */
 import { PrismaClient, type StaffRole } from '@prisma/client';
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { hashPin } from '../src/modules/identity/pin-hasher';
 
@@ -46,6 +46,31 @@ const BRANDS = {
       text: '#FAFAFA', muted: '#A1A1AA', line: '#2A2A2E', soft: '#2A2418', rail: '#09090B', railText: '#D4D4D8', radius: '6px', dark: true, chart1: '#C08A35', chart2: '#7C8CF0',
       glyph: 'M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5Z',
     },
+  },
+  // As 6 marcas seguintes completam a gama (ver as propostas visuais); ainda sem restaurante de demonstração.
+  savana: {
+    name: 'Savana',
+    tokens: { font: 'Fraunces, Georgia, serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&display=swap', primary: '#4D6B1F', primaryText: '#3F5A17', onPrimary: '#FFFFFF', bg: '#F7F5EE', surface: '#FFFFFF', floor: '#EFEBDF', text: '#1F2416', muted: '#5B6150', line: '#E2DDCC', soft: '#ECF1DC', rail: '#1F2A12', railText: '#E4E9D6', radius: '4px', dark: false, chart1: '#4D7C0F', chart2: '#8B5CF6', glyph: 'M5 19c0-8 6-14 14-14 0 8-6 14-14 14ZM5 19l7-7' },
+  },
+  mucua: {
+    name: 'Múcua',
+    tokens: { font: 'Poppins, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap', primary: '#BE185D', primaryText: '#9D174D', onPrimary: '#FFFFFF', bg: '#FFF7FB', surface: '#FFFFFF', floor: '#FCE7F3', text: '#2A1020', muted: '#6B4A5C', line: '#F5D0E3', soft: '#FCE7F3', rail: '#4A0D2B', railText: '#FBE4F0', radius: '18px', dark: false, chart1: '#BE185D', chart2: '#0891B2', glyph: 'M12 8a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM12 8c0-3 2-5 5-5-1 3-3 5-5 5Z' },
+  },
+  cacimbo: {
+    name: 'Cacimbo',
+    tokens: { font: 'Inter, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap', primary: '#18181B', primaryText: '#18181B', onPrimary: '#FFFFFF', bg: '#FAFAFA', surface: '#FFFFFF', floor: '#F4F4F5', text: '#18181B', muted: '#52525B', line: '#E4E4E7', soft: '#F4F4F5', rail: '#FFFFFF', railText: '#3F3F46', radius: '8px', dark: false, chart1: '#2563EB', chart2: '#EA580C', glyph: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM8 12h8' },
+  },
+  kianda: {
+    name: 'Kianda',
+    tokens: { font: 'Archivo, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&display=swap', primary: '#1D4ED8', primaryText: '#1E40AF', onPrimary: '#FFFFFF', bg: '#F5F7FF', surface: '#FFFFFF', floor: '#E8EDFF', text: '#0B1437', muted: '#475077', line: '#D9E0FA', soft: '#FEF3C7', rail: '#0B1B4D', railText: '#DCE4FF', radius: '12px', dark: false, chart1: '#1D4ED8', chart2: '#C2410C', glyph: 'M13 2 4 14h7l-1 8 9-12h-7Z' },
+  },
+  quitanda: {
+    name: 'Quitanda',
+    tokens: { font: 'Lora, Georgia, serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Lora:wght@400;600;700&display=swap', primary: '#7C4A2D', primaryText: '#6B3F26', onPrimary: '#FFFFFF', bg: '#FBF6EF', surface: '#FFFFFF', floor: '#F3EADD', text: '#2B1D14', muted: '#6B5646', line: '#EADFCF', soft: '#F5E6D3', rail: '#2B1D14', railText: '#F1E4D3', radius: '10px', dark: false, chart1: '#A0522D', chart2: '#0D9488', glyph: 'M5 9h11v5a5 5 0 0 1-10 0ZM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3' },
+  },
+  mulemba: {
+    name: 'Mulemba',
+    tokens: { font: 'Nunito, sans-serif', fontUrl: 'https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap', primary: '#6D28D9', primaryText: '#5B21B6', onPrimary: '#FFFFFF', bg: '#F8F6FF', surface: '#FFFFFF', floor: '#EFEAFE', text: '#1E1336', muted: '#5A4D78', line: '#E2DBF8', soft: '#EDE9FE', rail: '#2E1065', railText: '#E9E3FF', radius: '20px', dark: false, chart1: '#7C3AED', chart2: '#0D9488', glyph: 'M12 21v-7M12 14c-4 0-7-2-7-5a5 5 0 0 1 4-5 4 4 0 0 1 6 0 5 5 0 0 1 4 5c0 3-3 5-7 5Z' },
   },
 } as const;
 
@@ -147,6 +172,10 @@ async function main() {
   const kitchenCodes: Record<string, string> = {};
   const previousCodes: Record<string, string> = existsSync('.kitchen-codes.local.json') ? JSON.parse(readFileSync('.kitchen-codes.local.json', 'utf8')) : {};
   const pins: Record<string, Record<string, string>> = {};
+  // Tokens dos QR: aleatórios (impossíveis de adivinhar) e reaproveitados entre seeds, para os QR impressos continuarem válidos.
+  const qrLinks: Record<string, Record<string, string>> = {};
+  const previousQr: Record<string, Record<string, string>> = existsSync('.qr-links.local.json') ? JSON.parse(readFileSync('.qr-links.local.json', 'utf8')) : {};
+  const menuUrl = process.env.MENU_DEV_URL ?? 'http://localhost:3000';
   // Reaproveita os PINs de teste já gerados, para não mudarem a cada seed.
   const previousPins: Record<string, Record<string, string>> = existsSync('.staff-pins.local.json') ? JSON.parse(readFileSync('.staff-pins.local.json', 'utf8')) : {};
 
@@ -182,9 +211,14 @@ async function main() {
 
       await tx.staffUser.createMany({ data: staff.map((s) => ({ tenantId: tenant.id, name: s.name, role: s.role, pinHash: s.pinHash })) });
 
+      const tokens = t.tables.map((m) => {
+        const kept = previousQr[t.slug]?.[`Mesa ${m.n}`]?.match(/\/t\/([0-9a-f]{32})\?/)?.[1];
+        return kept ?? randomBytes(16).toString('hex');
+      });
+      qrLinks[t.slug] = Object.fromEntries(t.tables.map((m, i) => [`Mesa ${m.n}`, `${menuUrl}/t/${tokens[i]}?r=${t.slug}`]));
       await tx.diningTable.createMany({
-        data: t.tables.map((m) => ({
-          tenantId: tenant.id, number: m.n, label: `Mesa ${m.n}`, token: `mesa-${m.n}`, zone: m.zone, seats: m.seats,
+        data: t.tables.map((m, i) => ({
+          tenantId: tenant.id, number: m.n, label: `Mesa ${m.n}`, token: tokens[i], zone: m.zone, seats: m.seats,
           shape: m.round ? 'ROUND' : 'RECT', posX: m.x, posY: m.y, width: m.w, height: m.h,
         })),
       });
@@ -207,7 +241,8 @@ async function main() {
   // Credenciais de TESTE (ficheiros no .gitignore)
   writeFileSync('.kitchen-codes.local.json', JSON.stringify(kitchenCodes, null, 2));
   writeFileSync('.staff-pins.local.json', JSON.stringify(pins, null, 2));
-  console.log('Códigos da cozinha: .kitchen-codes.local.json · PINs da equipa: .staff-pins.local.json');
+  writeFileSync('.qr-links.local.json', JSON.stringify(qrLinks, null, 2));
+  console.log('Códigos da cozinha: .kitchen-codes.local.json · PINs da equipa: .staff-pins.local.json · Links dos QR: .qr-links.local.json');
 }
 
 main()

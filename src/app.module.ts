@@ -29,13 +29,14 @@ import { PlaceOrderUseCase } from './modules/ordering/application/use-cases/plac
 import { AdvanceOrderUseCase } from './modules/ordering/application/use-cases/advance-order.use-case';
 import { ORDER_REPOSITORY, OrderRepository } from './modules/ordering/domain/repositories/order.repository';
 import { EVENT_PUBLISHER, EventPublisher, ID_GENERATOR, IdGenerator, MENU_READER, MenuReader, TABLE_READER, TableReader } from './shared/ports';
+import { TablesAdminController } from './modules/tables/tables-admin.controller';
 
 /**
  * Composition root: o ÚNICO sítio que sabe que adaptadores concretos são usados.
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController, TablesAdminController],
   providers: [
     PrismaService,
     PrismaMenu,

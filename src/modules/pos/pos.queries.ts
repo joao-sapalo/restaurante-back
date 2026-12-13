@@ -61,7 +61,7 @@ export class PosQueries {
               status: o.status, state: ITEM_STATE[o.status] ?? o.status,
             })),
           ),
-          payments: tab.payments.map((p) => ({ id: p.id, method: p.method, amount: p.amount, change: p.change, createdAt: p.createdAt.toISOString() })),
+          payments: tab.payments.map((p) => ({ id: p.id, method: p.method, amount: p.amount, change: p.change, reference: p.reference, createdAt: p.createdAt.toISOString() })),
         },
       };
     });
