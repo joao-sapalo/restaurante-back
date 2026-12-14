@@ -8,7 +8,7 @@ import { isOpenAt } from '../settings/opening-hours';
 export class TenantController {
   @Get()
   get(@CurrentTenant() t: TenantContext) {
-    return { slug: t.slug, name: t.name, currency: t.currency, brand: t.brand, logoUrl: t.logoUrl, orderingOpen: isOpenAt(t.openingHours), defaultPayment: t.defaultPayment };
+    return { slug: t.slug, name: t.name, currency: t.currency, brand: t.brand, logoUrl: t.logoUrl, orderingOpen: isOpenAt(t.openingHours), defaultPayment: t.defaultPayment, showcase: t.showcase };
   }
 }
 

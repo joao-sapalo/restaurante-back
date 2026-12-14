@@ -97,6 +97,8 @@ model Tenant {
   stockDeduct      Boolean       @default(true) @map("stock_deduct")
   /// Stock: pôr o prato esgotado no menu quando faltar um ingrediente (e voltar quando entrar stock)
   stockAutoOff     Boolean       @default(true) @map("stock_auto_off")
+  /// Montra imersiva pública (JSON validado em modules/showcase/showcase-schema.ts); null = sem montra
+  showcase         Json?
   createdAt        DateTime      @default(now()) @map("created_at")
   categories       Category[]
   dishes           Dish[]

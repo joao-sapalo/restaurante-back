@@ -50,6 +50,12 @@ export class LocalMediaStorage {
     return { url: `${this.publicBase}${MEDIA_PREFIX}${tenantId}/${name}`, slot: type.slot, size: data.length };
   }
 
+  /** O endereço é um ficheiro deste armazenamento, deste restaurante? */
+  owns(tenantId: string, url: string): boolean {
+    const prefix = `${this.publicBase}${MEDIA_PREFIX}${tenantId}/`;
+    return url.startsWith(prefix) && /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(url.slice(prefix.length));
+  }
+
   /** Apaga um ficheiro antigo se for deste armazenamento e deste tenant (URLs externos ficam intactos). */
   async remove(tenantId: string, url: string | null | undefined): Promise<void> {
     if (!url) return;
