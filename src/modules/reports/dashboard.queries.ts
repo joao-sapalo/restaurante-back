@@ -7,9 +7,9 @@ export type Period = 'day' | 'week' | 'month';
  * Angola usa UTC+1 o ano todo (sem hora de verão). Quando houver restaurantes noutros fusos,
  * passa a ser um campo do tenant.
  */
-const TZ_OFFSET_MS = 60 * 60 * 1000;
+export const TZ_OFFSET_MS = 60 * 60 * 1000;
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+export const DAY = 24 * HOUR;
 const LATE_KITCHEN_MIN = 20;
 const LATE_BILL_MIN = 10;
 
@@ -17,7 +17,7 @@ const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEKDAYS_LONG = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 /** Início do dia local (em instante UTC) que contém `t`. */
-function localDayStart(t: number): number {
+export function localDayStart(t: number): number {
   return Math.floor((t + TZ_OFFSET_MS) / DAY) * DAY - TZ_OFFSET_MS;
 }
 const localDate = (t: number) => new Date(t + TZ_OFFSET_MS); // usar getUTC* para ler a data/hora local

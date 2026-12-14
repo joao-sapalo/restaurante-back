@@ -26,6 +26,9 @@ import { ProductAdmin } from './modules/catalog/infrastructure/product-admin';
 import { LocalMediaStorage } from './infrastructure/storage/media-storage';
 import { DashboardController } from './modules/reports/dashboard.controller';
 import { DashboardQueries } from './modules/reports/dashboard.queries';
+import { ReportsQueries } from './modules/reports/reports.queries';
+import { OperationsController, ReportsController } from './modules/pos/operations.controller';
+import { OperationsQueries } from './modules/pos/operations.queries';
 import { MenuController } from './modules/catalog/presentation/menu.controller';
 import { PrismaMenu } from './modules/catalog/infrastructure/prisma-menu';
 import { PrismaTableReader } from './modules/tables/prisma-table.reader';
@@ -47,7 +50,7 @@ import { TableSessionController } from './modules/tables/table-session.controlle
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, ProductsController, DashboardController, TablesAdminController, SettingsController, ShowcaseAdminController, ShowcaseController, StockController, TableSessionController, ResolveController, PlatformAuthController, PlatformTenantsController, PlatformAdminController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, OperationsController, ProductsController, DashboardController, ReportsController, TablesAdminController, SettingsController, ShowcaseAdminController, ShowcaseController, StockController, TableSessionController, ResolveController, PlatformAuthController, PlatformTenantsController, PlatformAdminController],
   providers: [
     PrismaService,
     TenantDirectory,
@@ -68,6 +71,8 @@ import { TableSessionController } from './modules/tables/table-session.controlle
     ProductAdmin,
     LocalMediaStorage,
     DashboardQueries,
+    ReportsQueries,
+    OperationsQueries,
     PrismaTabRepository,
     StockService,
     { provide: TAB_REPOSITORY, useExisting: PrismaTabRepository },
