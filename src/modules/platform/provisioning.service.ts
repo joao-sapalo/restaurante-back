@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { PrismaService, type Tx } from '../../infrastructure/prisma/prisma.service';
-import { hashPin, verifyPin } from '../identity/pin-hasher';
-import { kitchenCode, newPin, sha256, tableToken } from '../identity/secrets';
+import { hashPin } from '../identity/pin-hasher';
+import { kitchenCode, sha256, tableToken, tempPassword } from '../identity/secrets';
 import type { PlatformClaims } from '../identity/token.service';
 import { RESERVED_SLUGS, tableUrl, TenantDirectory } from '../tenancy/tenant-directory';
 import { brandScope } from './platform-auth';
@@ -20,7 +21,8 @@ export const NewTenantBody = z.object({
   nif: optionalText(20),
   contactName: z.string().trim().min(2, 'Indique o nome do responsável.').max(80),
   contactPhone: optionalText(30),
-  contactEmail: z.string().trim().toLowerCase().email('Email inválido.').max(120).optional().or(z.literal('')).transform((v) => v || null),
+  /** E-mail do dono: é também o e-mail com que ele entra na caixa */
+  contactEmail: z.string().trim().toLowerCase().email('Indique o e-mail do dono (é com ele que entra no sistema).').max(120),
   tables: z.number().int().min(0).max(100).default(10),
   sampleMenu: z.boolean().default(false),
 });
@@ -47,14 +49,15 @@ const SAMPLE_MENU: Record<string, Array<{ name: string; description: string; pri
 
 export interface Credentials {
   ownerName: string;
-  ownerPin: string;
+  ownerEmail: string;
+  ownerPassword: string;
   kitchenCode: string;
 }
 
 /**
  * Cria e mantém restaurantes a partir do portal.
  * Tudo numa só transacção: se alguma coisa falhar, não fica um restaurante a meio.
- * Os segredos (PIN do dono, código da cozinha) só aparecem na resposta, uma vez; na base fica só o hash.
+ * Os segredos (palavra-passe temporária do dono, código da cozinha) só aparecem na resposta, uma vez; na base fica só o hash.
  */
 @Injectable()
 export class ProvisioningService {
@@ -73,7 +76,8 @@ export class ProvisioningService {
       throw new ConflictException('Este endereço já está a ser usado por outro restaurante.');
     }
 
-    const pin = newPin(6);
+    await this.assertEmailFree(input.contactEmail);
+    const password = tempPassword();
     const code = kitchenCode();
     const ownerName = input.contactName;
     const tokens = Array.from({ length: input.tables }, tableToken);
@@ -88,7 +92,7 @@ export class ProvisioningService {
       });
       // A partir daqui, o RLS só deixa escrever dados deste restaurante
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${t.id}, true)`;
-      await tx.staffUser.create({ data: { tenantId: t.id, name: ownerName, role: 'OWNER', pinHash: await hashPin(pin) } });
+      await tx.staffUser.create({ data: { tenantId: t.id, name: ownerName, email: input.contactEmail, role: 'OWNER', passwordHash: await hashPin(password) } });
       if (tokens.length) {
         await tx.diningTable.createMany({
           data: tokens.map((token, i) => ({ tenantId: t.id, number: i + 1, label: `Mesa ${i + 1}`, token, ...gridSlot(i) })),
@@ -96,12 +100,12 @@ export class ProvisioningService {
       }
       if (input.sampleMenu) await this.addSampleMenu(tx, t.id);
       return t;
-    });
+    }).catch(emailTaken);
 
     const urlBase = { slug: tenant.slug, domain: null, brand: { domain: brand.domain } };
     return {
       tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
-      credentials: { ownerName, ownerPin: pin, kitchenCode: code } satisfies Credentials,
+      credentials: { ownerName, ownerEmail: input.contactEmail, ownerPassword: password, kitchenCode: code } satisfies Credentials,
       tables: tokens.map((token, i) => ({ label: `Mesa ${i + 1}`, url: tableUrl(urlBase, token) })),
     };
   }
@@ -121,27 +125,40 @@ export class ProvisioningService {
 
   /** Restaurante dentro do alcance de quem pede (o revendedor só toca na sua marca). */
   async find(id: string, actor: PlatformClaims) {
+    // Sem id, o Prisma ignoraria o filtro e devolveria um restaurante qualquer
+    if (!id) throw new NotFoundException('Restaurante não encontrado.');
     const t = await this.prisma.tenant.findFirst({ where: { id, ...brandScope(actor) }, include: { brand: true } });
     if (!t) throw new NotFoundException('Restaurante não encontrado.');
     return t;
   }
 
-  /** Novo PIN do dono. Garante que não coincide com o PIN de outra pessoa da equipa. */
-  async resetOwnerPin(id: string, actor: PlatformClaims) {
+  /**
+   * Nova palavra-passe temporária do dono. Se o dono ainda não tinha e-mail (restaurantes do tempo dos PIN),
+   * usa o e-mail indicado ou o de contacto do restaurante.
+   */
+  async resetOwnerPassword(id: string, email: string | null, actor: PlatformClaims) {
     const t = await this.find(id, actor);
-    return this.prisma.withTenant(t.id, async (tx) => {
-      const staff = await tx.staffUser.findMany({ where: { active: true } });
-      const owner = staff.find((s) => s.role === 'OWNER');
-      const others = staff.filter((s) => s.id !== owner?.id);
-      let pin: string;
-      do pin = newPin(6);
-      while ((await Promise.all(others.map((s) => verifyPin(pin, s.pinHash)))).some(Boolean));
-      const pinHash = await hashPin(pin);
-      const name = owner?.name ?? t.contactName ?? 'Dono';
-      if (owner) await tx.staffUser.update({ where: { id: owner.id }, data: { pinHash } });
-      else await tx.staffUser.create({ data: { tenantId: t.id, name, role: 'OWNER', pinHash } });
-      return { ownerName: name, ownerPin: pin };
-    });
+    const password = tempPassword();
+    const passwordHash = await hashPin(password);
+    return this.prisma
+      .withTenant(t.id, async (tx) => {
+        const owner = await tx.staffUser.findFirst({ where: { role: 'OWNER', platformUserId: null }, orderBy: { createdAt: 'asc' } });
+        const ownerEmail = email ?? owner?.email ?? t.contactEmail;
+        if (!ownerEmail) throw new BadRequestException('Indique o e-mail do dono.');
+        if (ownerEmail !== owner?.email) await this.assertEmailFree(ownerEmail);
+        const name = owner?.name ?? t.contactName ?? 'Dono';
+        if (owner) await tx.staffUser.update({ where: { id: owner.id }, data: { email: ownerEmail, passwordHash, active: true } });
+        else await tx.staffUser.create({ data: { tenantId: t.id, name, email: ownerEmail, role: 'OWNER', passwordHash } });
+        return { ownerName: name, ownerEmail, ownerPassword: password };
+      })
+      .catch(emailTaken);
+  }
+
+  /** Um e-mail de uma conta do portal não pode ser o de alguém da equipa (o login daria prioridade ao portal). */
+  private async assertEmailFree(email: string) {
+    if (await this.prisma.platformUser.findUnique({ where: { email }, select: { id: true } })) {
+      throw new ConflictException('Este e-mail já está a ser usado.');
+    }
   }
 
   /** Novo código da cozinha: os ecrãs já emparelhados têm de voltar a entrar com o código novo. */
@@ -174,4 +191,10 @@ export class ProvisioningService {
     this.directory.invalidate(t.slug);
     return { status: suspend ? 'SUSPENDED' : 'ACTIVE' };
   }
+}
+
+/** O e-mail de entrada é único em toda a plataforma. */
+function emailTaken(e: unknown): never {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Este e-mail já está a ser usado por outra pessoa.');
+  throw e;
 }

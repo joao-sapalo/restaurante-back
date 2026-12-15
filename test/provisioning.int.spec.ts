@@ -1,6 +1,6 @@
 /**
  * Portal do revendedor contra o Postgres real (precisa de `pnpm db:deploy` + `pnpm db:seed`).
- * - criar um restaurante deixa tudo pronto: dono com PIN, código da cozinha, mesas com QR, menu de exemplo;
+ * - criar um restaurante deixa tudo pronto: dono com e-mail e palavra-passe temporária, código da cozinha, mesas com QR, menu de exemplo;
  * - o revendedor só toca nos restaurantes da sua marca;
  * - suspender bloqueia o restaurante; reactivar devolve-o;
  * - o endereço (domínio da marca ou próprio) leva ao restaurante certo.
@@ -52,10 +52,11 @@ describe.skipIf(!hasDb)('Portal: criar e gerir restaurantes (base real)', () => 
   });
 
   it('cria o restaurante pronto a usar e guarda só hashes dos segredos', async () => {
-    const input = NewTenantBody.parse({ name: 'Teste Portal', slug: `tp-${suffix}`, contactName: 'Dono Teste', tables: 4, sampleMenu: true });
+    const input = NewTenantBody.parse({ name: 'Teste Portal', slug: `tp-${suffix}`, contactName: 'Dono Teste', contactEmail: `dono.${suffix}@exemplo.test`, tables: 4, sampleMenu: true });
     const r = await svc.create(input, reseller(brasa.id));
     created.push(r.tenant.id);
-    expect(r.credentials.ownerPin).toMatch(/^\d{6}$/);
+    expect(r.credentials.ownerEmail).toBe(`dono.${suffix}@exemplo.test`);
+    expect(r.credentials.ownerPassword.length).toBeGreaterThanOrEqual(12);
     expect(r.tables).toHaveLength(4);
 
     const t = await prisma.tenant.findUniqueOrThrow({ where: { id: r.tenant.id } });
@@ -68,30 +69,37 @@ describe.skipIf(!hasDb)('Portal: criar e gerir restaurantes (base real)', () => 
     }));
     expect(data.staff).toHaveLength(1);
     expect(data.staff[0].role).toBe('OWNER');
-    expect(data.staff[0].pinHash).not.toContain(r.credentials.ownerPin);
-    expect(await verifyPin(r.credentials.ownerPin, data.staff[0].pinHash)).toBe(true);
+    expect(data.staff[0].email).toBe(r.credentials.ownerEmail);
+    expect(data.staff[0].passwordHash).not.toContain(r.credentials.ownerPassword);
+    expect(await verifyPin(r.credentials.ownerPassword, data.staff[0].passwordHash!)).toBe(true);
     expect(new Set(data.tables.map((m) => m.token)).size).toBe(4);
     expect(data.tables.every((m) => /^[0-9a-f]{32}$/.test(m.token))).toBe(true);
     expect(data.dishes).toBe(4);
   });
 
+  // Os testes seguintes mexem no restaurante criado acima: sem ele, não correm (nunca tocam noutro restaurante)
+  const mine = () => {
+    if (!created[0]) throw new Error('O restaurante de teste não foi criado.');
+    return created[0];
+  };
+
   it('recusa endereço repetido ou reservado', async () => {
-    const dup = NewTenantBody.parse({ name: 'Outro', slug: `tp-${suffix}`, contactName: 'Fulano', tables: 0 });
+    const dup = NewTenantBody.parse({ name: 'Outro', slug: `tp-${suffix}`, contactName: 'Fulano', contactEmail: `outro.${suffix}@exemplo.test`, tables: 0 });
     await expect(svc.create(dup, reseller(brasa.id))).rejects.toThrow(/já está a ser usado/);
-    const reserved = NewTenantBody.parse({ name: 'Outro', slug: 'portal', contactName: 'Fulano', tables: 0 });
+    const reserved = NewTenantBody.parse({ name: 'Outro', slug: 'portal', contactName: 'Fulano', contactEmail: `outro.${suffix}@exemplo.test`, tables: 0 });
     await expect(svc.create(reserved, reseller(brasa.id))).rejects.toThrow(/reservado/);
   });
 
   it('o revendedor de outra marca não encontra o restaurante', async () => {
-    await expect(svc.find(created[0], reseller(noir.id))).rejects.toThrow(/não encontrado/);
-    await expect(svc.resetOwnerPin(created[0], reseller(noir.id))).rejects.toThrow(/não encontrado/);
+    await expect(svc.find(mine(), reseller(noir.id))).rejects.toThrow(/não encontrado/);
+    await expect(svc.resetOwnerPassword(mine(), null, reseller(noir.id))).rejects.toThrow(/não encontrado/);
   });
 
   it('suspende e reactiva', async () => {
     const slug = `tp-${suffix}`;
-    await svc.setStatus(created[0], true, 'Teste', reseller(brasa.id));
+    await svc.setStatus(mine(), true, 'Teste', reseller(brasa.id));
     expect((await directory.bySlugCached(slug))?.status).toBe('SUSPENDED');
-    await svc.setStatus(created[0], false, null, reseller(brasa.id));
+    await svc.setStatus(mine(), false, null, reseller(brasa.id));
     expect((await directory.bySlugCached(slug))?.status).toBe('ACTIVE');
   });
 
@@ -103,16 +111,23 @@ describe.skipIf(!hasDb)('Portal: criar e gerir restaurantes (base real)', () => 
     expect(await directory.slugForHost(`${slug.toUpperCase()}.BRASA-${suffix}.TEST:443`)).toBe(slug);
     expect(await directory.slugForHost(`marisqueira.brasa-${suffix}.test`)).toBeNull(); // marisqueira é de outra marca
     expect(await directory.slugForHost(`www.brasa-${suffix}.test`)).toBeNull();
-    await owner.tenant.update({ where: { id: created[0] }, data: { domain: `menu.${suffix}.test` } });
+    await owner.tenant.update({ where: { id: mine() }, data: { domain: `menu.${suffix}.test` } });
     directory.invalidate();
     expect(await directory.slugForHost(`menu.${suffix}.test`)).toBe(slug);
   });
 
-  it('novo PIN do dono invalida o anterior', async () => {
-    const before = await prisma.withTenant(created[0], (tx) => tx.staffUser.findFirstOrThrow({ where: { role: 'OWNER' } }));
-    const { ownerPin } = await svc.resetOwnerPin(created[0], reseller(brasa.id));
-    const after = await prisma.withTenant(created[0], (tx) => tx.staffUser.findFirstOrThrow({ where: { role: 'OWNER' } }));
-    expect(after.pinHash).not.toBe(before.pinHash);
-    expect(await verifyPin(ownerPin, after.pinHash)).toBe(true);
+  it('nova palavra-passe do dono invalida a anterior', async () => {
+    const before = await prisma.withTenant(mine(), (tx) => tx.staffUser.findFirstOrThrow({ where: { role: 'OWNER' } }));
+    const { ownerPassword, ownerEmail } = await svc.resetOwnerPassword(mine(), null, reseller(brasa.id));
+    const after = await prisma.withTenant(mine(), (tx) => tx.staffUser.findFirstOrThrow({ where: { role: 'OWNER' } }));
+    expect(ownerEmail).toBe(before.email);
+    expect(after.passwordHash).not.toBe(before.passwordHash);
+    expect(await verifyPin(ownerPassword, after.passwordHash!)).toBe(true);
+  });
+
+  it('o e-mail de entrada não se repete entre restaurantes', async () => {
+    const again = NewTenantBody.parse({ name: 'Repetido', slug: `tq-${suffix}`, contactName: 'Fulano', contactEmail: `dono.${suffix}@exemplo.test`, tables: 0 });
+    await expect(svc.create(again, reseller(brasa.id))).rejects.toThrow(/já está a ser usado/);
+    expect(await prisma.tenant.findUnique({ where: { slug: `tq-${suffix}` } })).toBeNull(); // nada fica a meio
   });
 });

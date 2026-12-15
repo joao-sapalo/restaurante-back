@@ -1,15 +1,15 @@
 import {
-  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put,
   UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LocalMediaStorage, MediaRejected } from '../../infrastructure/storage/media-storage';
 import { assertManager } from '../catalog/presentation/products.controller';
-import { hashPin, verifyPin } from '../identity/pin-hasher';
-import { newPin } from '../identity/secrets';
+import { hashPin } from '../identity/pin-hasher';
+import { tempPassword } from '../identity/secrets';
 import { CurrentStaff, forgetStaff, StaffGuard } from '../identity/staff-auth';
 import type { StaffClaims } from '../identity/token.service';
 import { CurrentTenant } from '../tenancy/current-tenant.decorator';
@@ -40,15 +40,16 @@ const RestaurantBody = z.object({
 });
 
 const ASSIGNABLE = ['MANAGER', 'CASHIER', 'WAITER', 'KITCHEN'] as const;
-const NewStaffBody = z.object({ name: z.string().trim().min(2).max(60), role: z.enum(ASSIGNABLE) });
-const StaffPatch = z.object({ name: z.string().trim().min(2).max(60).optional(), role: z.enum(ASSIGNABLE).optional(), active: z.boolean().optional() });
+const Email = z.string().trim().toLowerCase().email('E-mail inválido').max(120);
+const NewStaffBody = z.object({ name: z.string().trim().min(2).max(60), email: Email, role: z.enum(ASSIGNABLE) });
+const StaffPatch = z.object({ name: z.string().trim().min(2).max(60).optional(), email: Email.optional(), role: z.enum(ASSIGNABLE).optional(), active: z.boolean().optional() });
 
 type UploadedBlob = { buffer: Buffer; size: number };
 
 /**
  * Definições do restaurante: dados, horário, talão e equipa.
- * Só o dono e o gerente. O gerente não mexe no dono (nem no PIN dele).
- * Os PIN nunca são guardados nem devolvidos depois: mostram-se uma vez, quando são gerados.
+ * Só o dono e o gerente. O gerente não mexe no dono (nem na palavra-passe dele).
+ * As palavras-passe temporárias nunca são guardadas em claro: mostram-se uma vez, quando são geradas.
  */
 @Controller('admin/settings')
 @UseGuards(StaffGuard)
@@ -118,7 +119,11 @@ export class SettingsController {
   async staff(@CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     assertManager(s);
     const rows = await this.prisma.withTenant(t.id, (tx) =>
-      tx.staffUser.findMany({ orderBy: [{ active: 'desc' }, { createdAt: 'asc' }], select: { id: true, name: true, role: true, active: true, createdAt: true, lastLoginAt: true } }),
+      tx.staffUser.findMany({
+        where: { platformUserId: null }, // a entrada do administrador da plataforma não é da equipa
+        orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, name: true, email: true, role: true, active: true, createdAt: true, lastLoginAt: true },
+      }),
     );
     return rows.map((r) => ({ ...r, isMe: r.id === s.sub }));
   }
@@ -127,62 +132,70 @@ export class SettingsController {
   async createStaff(@Body() body: unknown, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     assertManager(s);
     const d = parse(NewStaffBody, body);
-    return this.prisma.withTenant(t.id, async (tx) => {
-      const pin = await this.uniquePin(tx, null);
-      const row = await tx.staffUser.create({ data: { tenantId: t.id, name: d.name, role: d.role, pinHash: await hashPin(pin) }, select: { id: true, name: true, role: true } });
-      return { staff: row, pin };
-    });
+    await this.assertEmailFree(d.email);
+    const password = tempPassword();
+    const row = await this.prisma
+      .withTenant(t.id, async (tx) =>
+        tx.staffUser.create({ data: { tenantId: t.id, name: d.name, email: d.email, role: d.role, passwordHash: await hashPin(password) }, select: { id: true, name: true, email: true, role: true } }),
+      )
+      .catch(emailTaken);
+    return { staff: row, password };
   }
 
   @Patch('staff/:id')
   async patchStaff(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     assertManager(s);
     const d = parse(StaffPatch, body);
-    return this.prisma.withTenant(t.id, async (tx) => {
-      const target = await tx.staffUser.findUnique({ where: { id } });
-      if (!target) throw new NotFoundException('Pessoa não encontrada.');
-      if (target.role === 'OWNER') {
-        if (s.role !== 'OWNER') throw new ForbiddenException('Só o dono pode alterar os dados do dono.');
-        if (d.role !== undefined || d.active === false) throw new BadRequestException('O dono não pode mudar de função nem ser bloqueado.');
-      }
-      if (id === s.sub && d.active === false) throw new BadRequestException('Não pode bloquear a sua própria entrada.');
-      if (id === s.sub && d.role !== undefined && d.role !== target.role) throw new BadRequestException('Não pode mudar a sua própria função.');
-      // Ao reactivar gera-se sempre um PIN novo: o antigo pode ter sido dado entretanto a outra pessoa
-      // (os PIN guardam-se com sal, por isso não se consegue comparar sem os conhecer).
-      const pin = d.active === true && !target.active ? await this.uniquePin(tx, id) : null;
-      const row = await tx.staffUser.update({
-        where: { id },
-        data: { ...d, ...(pin ? { pinHash: await hashPin(pin) } : {}) },
-        select: { id: true, name: true, role: true, active: true },
-      });
-      forgetStaff(id);
-      return { staff: row, pin };
-    });
+    if (d.email) await this.assertEmailFree(d.email);
+    return this.prisma
+      .withTenant(t.id, async (tx) => {
+        const target = await tx.staffUser.findUnique({ where: { id } });
+        if (!target || target.platformUserId) throw new NotFoundException('Pessoa não encontrada.');
+        if (target.role === 'OWNER') {
+          if (s.role !== 'OWNER') throw new ForbiddenException('Só o dono pode alterar os dados do dono.');
+          if (d.role !== undefined || d.active === false) throw new BadRequestException('O dono não pode mudar de função nem ser bloqueado.');
+        }
+        if (id === s.sub && d.active === false) throw new BadRequestException('Não pode bloquear a sua própria entrada.');
+        if (id === s.sub && d.role !== undefined && d.role !== target.role) throw new BadRequestException('Não pode mudar a sua própria função.');
+        // Quem ainda não tinha e-mail (equipa do tempo dos PIN) recebe logo uma palavra-passe para poder entrar
+        const password = d.email && !target.passwordHash ? tempPassword() : null;
+        const row = await tx.staffUser.update({
+          where: { id },
+          data: { ...d, ...(password ? { passwordHash: await hashPin(password) } : {}) },
+          select: { id: true, name: true, email: true, role: true, active: true },
+        });
+        forgetStaff(id);
+        return { staff: row, password };
+      })
+      .catch(emailTaken);
   }
 
-  /** Novo PIN para alguém da equipa (o antigo deixa logo de funcionar). */
-  @Post('staff/:id/pin')
-  async resetPin(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+  /** Palavra-passe temporária nova para alguém da equipa (a antiga deixa logo de funcionar). */
+  @Post('staff/:id/password')
+  async resetPassword(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
     assertManager(s);
     return this.prisma.withTenant(t.id, async (tx) => {
       const target = await tx.staffUser.findUnique({ where: { id } });
-      if (!target) throw new NotFoundException('Pessoa não encontrada.');
-      if (target.role === 'OWNER' && s.role !== 'OWNER') throw new ForbiddenException('Só o dono pode mudar o PIN do dono.');
-      const pin = await this.uniquePin(tx, id);
-      await tx.staffUser.update({ where: { id }, data: { pinHash: await hashPin(pin) } });
+      if (!target || target.platformUserId) throw new NotFoundException('Pessoa não encontrada.');
+      if (target.role === 'OWNER' && s.role !== 'OWNER') throw new ForbiddenException('Só o dono pode mudar a palavra-passe do dono.');
+      if (!target.email) throw new BadRequestException('Indique primeiro o e-mail desta pessoa.');
+      const password = tempPassword();
+      await tx.staffUser.update({ where: { id }, data: { passwordHash: await hashPin(password) } });
       forgetStaff(id);
-      return { pin };
+      return { password };
     });
   }
 
-  /** PIN de 6 dígitos que ninguém mais da equipa tem (a entrada procura a pessoa pelo PIN). */
-  private async uniquePin(tx: Prisma.TransactionClient, exceptId: string | null): Promise<string> {
-    const others = await tx.staffUser.findMany({ where: exceptId ? { id: { not: exceptId } } : {}, select: { pinHash: true } });
-    for (let i = 0; i < 20; i++) {
-      const pin = newPin(6);
-      if (!(await Promise.all(others.map((o) => verifyPin(pin, o.pinHash)))).some(Boolean)) return pin;
+  /** Um e-mail de uma conta do portal não pode ser usado pela equipa (o login daria prioridade ao portal). */
+  private async assertEmailFree(email: string) {
+    if (await this.prisma.platformUser.findUnique({ where: { email }, select: { id: true } })) {
+      throw new ConflictException('Este e-mail já está a ser usado.');
     }
-    throw new Error('Não foi possível gerar um PIN único.');
   }
+}
 
+/** O e-mail é único em toda a plataforma: outro restaurante pode já o ter (sem que este o consiga ver). */
+function emailTaken(e: unknown): never {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Este e-mail já está a ser usado.');
+  throw e;
 }

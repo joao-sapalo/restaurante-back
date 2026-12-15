@@ -179,20 +179,28 @@ async function main() {
   }
   writeFileSync(accountsFile, JSON.stringify(accounts, null, 2));
 
+  // Administrador geral (entra no portal e em todos os restaurantes), se estiver definido no .env
+  const adminEmail = process.env.SUPERADMIN_EMAIL?.trim().toLowerCase();
+  if (adminEmail && process.env.SUPERADMIN_PASSWORD) {
+    const data = { name: process.env.SUPERADMIN_NAME?.trim() || 'Administrador MesaViva', role: 'ADMIN' as const, brandId: null, passwordHash: await hashPin(process.env.SUPERADMIN_PASSWORD), active: true };
+    await prisma.platformUser.upsert({ where: { email: adminEmail }, update: data, create: { email: adminEmail, ...data } });
+  }
+
   if (process.argv.includes('--brands-only')) {
-    console.log('Marcas e contas de teste do portal actualizadas (restaurantes, equipa e PINs ficaram como estavam).');
+    console.log('Marcas e contas de teste do portal actualizadas (restaurantes e equipa ficaram como estavam).');
     return;
   }
 
   const kitchenCodes: Record<string, string> = {};
   const previousCodes: Record<string, string> = existsSync('.kitchen-codes.local.json') ? JSON.parse(readFileSync('.kitchen-codes.local.json', 'utf8')) : {};
-  const pins: Record<string, Record<string, string>> = {};
+  // Entradas de teste da equipa: e-mail -> palavra-passe (reaproveitadas entre seeds)
+  const loginsFile = '.staff-logins.local.json';
+  const previousLogins: Record<string, Record<string, string>> = existsSync(loginsFile) ? JSON.parse(readFileSync(loginsFile, 'utf8')) : {};
+  const logins: Record<string, Record<string, string>> = {};
   // Tokens dos QR: aleatórios (impossíveis de adivinhar) e reaproveitados entre seeds, para os QR impressos continuarem válidos.
   const qrLinks: Record<string, Record<string, string>> = {};
   const previousQr: Record<string, Record<string, string>> = existsSync('.qr-links.local.json') ? JSON.parse(readFileSync('.qr-links.local.json', 'utf8')) : {};
   const menuUrl = process.env.MENU_DEV_URL ?? 'http://localhost:3000';
-  // Reaproveita os PINs de teste já gerados, para não mudarem a cada seed.
-  const previousPins: Record<string, Record<string, string>> = existsSync('.staff-pins.local.json') ? JSON.parse(readFileSync('.staff-pins.local.json', 'utf8')) : {};
 
   for (const t of TENANTS) {
     const code = previousCodes[t.slug] ?? kitchenCode();
@@ -200,19 +208,16 @@ async function main() {
     const data = { name: t.name, brandId: brandIds[t.brand], kitchenTokenHash: sha256(code.toUpperCase()) };
     const tenant = await prisma.tenant.upsert({ where: { slug: t.slug }, update: data, create: { slug: t.slug, ...data } });
 
-    // PINs de teste únicos por restaurante
-    const used = new Set<string>();
+    // E-mails de teste: nome.função@restaurante.mesaviva.test
     const staff = await Promise.all(
       t.staff.map(async (s) => {
-        const kept = previousPins[t.slug]?.[`${s.name} (${s.role})`];
-        let pin: string;
-        if (kept && /^\d{4}$/.test(kept) && !used.has(kept)) pin = kept;
-        else do pin = String(randomInt(1000, 10000)); while (used.has(pin));
-        used.add(pin);
-        return { ...s, pin, pinHash: await hashPin(pin) };
+        const local = s.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
+        const email = `${local}.${s.role.toLowerCase()}@${t.slug}.mesaviva.test`;
+        const password = previousLogins[t.slug]?.[email] ?? tempPassword();
+        return { ...s, email, password, passwordHash: await hashPin(password) };
       }),
     );
-    pins[t.slug] = Object.fromEntries(staff.map((s) => [`${s.name} (${s.role})`, s.pin]));
+    logins[t.slug] = Object.fromEntries(staff.map((s) => [s.email, s.password]));
 
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
@@ -224,7 +229,7 @@ async function main() {
       await tx.diningTable.deleteMany({});
       await tx.staffUser.deleteMany({});
 
-      await tx.staffUser.createMany({ data: staff.map((s) => ({ tenantId: tenant.id, name: s.name, role: s.role, pinHash: s.pinHash })) });
+      await tx.staffUser.createMany({ data: staff.map((s) => ({ tenantId: tenant.id, name: s.name, email: s.email, role: s.role, passwordHash: s.passwordHash })) });
 
       const tokens = t.tables.map((m) => {
         const kept = previousQr[t.slug]?.[`Mesa ${m.n}`]?.match(/\/t\/([0-9a-f]{32})\?/)?.[1];
@@ -255,9 +260,9 @@ async function main() {
 
   // Credenciais de TESTE (ficheiros no .gitignore)
   writeFileSync('.kitchen-codes.local.json', JSON.stringify(kitchenCodes, null, 2));
-  writeFileSync('.staff-pins.local.json', JSON.stringify(pins, null, 2));
+  writeFileSync(loginsFile, JSON.stringify(logins, null, 2));
   writeFileSync('.qr-links.local.json', JSON.stringify(qrLinks, null, 2));
-  console.log('Códigos da cozinha: .kitchen-codes.local.json · PINs da equipa: .staff-pins.local.json · Links dos QR: .qr-links.local.json · Contas do portal: '+'.portal-accounts.local.json');
+  console.log('Códigos da cozinha: .kitchen-codes.local.json · Entradas da equipa: .staff-logins.local.json · Links dos QR: .qr-links.local.json · Contas do portal: '+'.portal-accounts.local.json');
 }
 
 main()

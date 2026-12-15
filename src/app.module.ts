@@ -95,10 +95,15 @@ import { TableSessionController } from './modules/tables/table-session.controlle
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    // O portal e a resolução de endereços não pertencem a um restaurante
+    // O portal, a resolução de endereços e o login (que descobre o restaurante pelo e-mail) não pertencem a um restaurante
     consumer
       .apply(TenantMiddleware)
-      .exclude({ path: 'platform/(.*)', method: RequestMethod.ALL }, { path: 'resolve', method: RequestMethod.ALL })
+      .exclude(
+        { path: 'platform/(.*)', method: RequestMethod.ALL },
+        { path: 'resolve', method: RequestMethod.ALL },
+        { path: 'auth/login', method: RequestMethod.ALL },
+        { path: 'auth/admin/(.*)', method: RequestMethod.ALL },
+      )
       .forRoutes('*');
   }
 }

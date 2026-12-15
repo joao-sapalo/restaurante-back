@@ -16,6 +16,7 @@ const UpdateBody = z.object({
   domain: z.string().trim().toLowerCase().regex(DOMAIN_RE, 'Domínio inválido (ex.: menu.restaurante.ao).').nullable().optional().or(z.literal('').transform(() => null)),
 });
 const SuspendBody = z.object({ reason: z.string().trim().max(200).optional() });
+const OwnerPasswordBody = z.object({ email: z.string().trim().toLowerCase().email('E-mail inválido.').max(120).optional() });
 const TablesBody = z.object({ count: z.number().int().min(1).max(50) });
 
 const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> => {
@@ -74,7 +75,7 @@ export class PlatformTenantsController {
     const t = await this.provisioning.find(id, u);
     const { tables, staff } = await this.prisma.withTenant(t.id, async (tx) => ({
       tables: await tx.diningTable.findMany({ where: { active: true }, orderBy: [{ zone: 'asc' }, { number: 'asc' }], select: { id: true, label: true, zone: true, token: true } }),
-      staff: await tx.staffUser.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, name: true, role: true, active: true } }),
+      staff: await tx.staffUser.findMany({ where: { platformUserId: null }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true, role: true, active: true } }),
     }));
     return {
       id: t.id, slug: t.slug, name: t.name, status: t.status, plan: t.plan, createdAt: t.createdAt,
@@ -111,9 +112,10 @@ export class PlatformTenantsController {
     return this.provisioning.setStatus(id, false, null, u);
   }
 
-  @Post(':id/owner-pin')
-  ownerPin(@Param('id', ParseUUIDPipe) id: string, @CurrentPlatformUser() u: PlatformClaims) {
-    return this.provisioning.resetOwnerPin(id, u);
+  /** Nova palavra-passe temporária do dono (e, se faltar, o e-mail com que ele entra). */
+  @Post(':id/owner-password')
+  ownerPassword(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentPlatformUser() u: PlatformClaims) {
+    return this.provisioning.resetOwnerPassword(id, parse(OwnerPasswordBody, body ?? {}).email ?? null, u);
   }
 
   @Post(':id/kitchen-code')

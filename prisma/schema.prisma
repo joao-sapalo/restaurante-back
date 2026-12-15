@@ -57,6 +57,8 @@ model PlatformUser {
   active       Boolean      @default(true)
   lastLoginAt  DateTime?    @map("last_login_at")
   createdAt    DateTime     @default(now()) @map("created_at")
+  /// Entradas desta conta (só ADMIN) nos restaurantes, como dono
+  staffSeats   StaffUser[]
 
   @@map("platform_users")
 }
@@ -251,18 +253,26 @@ enum StaffRole {
   KITCHEN
 }
 
-/// Membro da equipa. Entra no POS com PIN (guardado com scrypt, nunca em claro).
+/// Membro da equipa. Entra com e-mail e palavra-passe (guardada com scrypt, nunca em claro).
 model StaffUser {
-  id          String    @id @default(uuid()) @db.Uuid
-  tenantId    String    @map("tenant_id") @db.Uuid
-  name        String
-  role        StaffRole
-  pinHash     String    @map("pin_hash")
-  active      Boolean   @default(true)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  lastLoginAt DateTime? @map("last_login_at")
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  name           String
+  role           StaffRole
+  /// Sempre em minúsculas e único em toda a plataforma: o login não pede o restaurante
+  email          String?       @unique
+  passwordHash   String?       @map("password_hash")
+  /// Antigo: entrada por PIN, já não usada
+  pinHash        String?       @map("pin_hash")
+  /// Entrada de um administrador da plataforma neste restaurante (não aparece na lista da equipa)
+  platformUserId String?       @map("platform_user_id") @db.Uuid
+  platformUser   PlatformUser? @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+  active         Boolean       @default(true)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  lastLoginAt    DateTime?     @map("last_login_at")
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, platformUserId])
   @@index([tenantId])
   @@map("staff_users")
 }
