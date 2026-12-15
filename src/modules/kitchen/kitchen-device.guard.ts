@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { StaffGuard } from '../identity/staff-auth';
 import { TokenService } from '../identity/token.service';
+import { pruneExpired } from '../../shared/prune';
 
 const MAX_FAILURES = 10;
 const WINDOW_MS = 60_000;
@@ -26,6 +27,7 @@ export class KitchenDeviceGuard implements CanActivate {
     @Inject(TokenService) tokens: TokenService,
   ) {
     this.staffGuard = new StaffGuard(tokens, prisma);
+    setInterval(() => pruneExpired(this.failures, (f) => f.resetAt), 60_000).unref();
   }
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {

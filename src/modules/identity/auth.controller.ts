@@ -6,6 +6,7 @@ import type { TenantContext } from '../tenancy/tenant.middleware';
 import { hashPin, verifyPin } from './pin-hasher';
 import { CurrentStaff, forgetStaff, StaffGuard } from './staff-auth';
 import { TokenService, type PlatformClaims, type StaffClaims } from './token.service';
+import { pruneExpired } from '../../shared/prune';
 
 const LoginBody = z.object({ email: z.string().trim().toLowerCase().email().max(120), password: z.string().min(1).max(200) });
 const EnterBody = z.object({ restaurant: z.string().trim().toLowerCase().min(1).max(80) });
@@ -35,7 +36,10 @@ export class AuthController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(TokenService) private readonly tokens: TokenService,
-  ) {}
+  ) {
+    // As tentativas falhadas expiram: limpa-se de minuto a minuto para a memória não crescer
+    setInterval(() => pruneExpired(this.failures, (f) => f.until), 60_000).unref();
+  }
 
   @Post('login')
   async login(@Body() body: unknown, @Ip() ip: string) {

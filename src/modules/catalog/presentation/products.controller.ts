@@ -17,7 +17,7 @@ export function assertManager(staff: StaffClaims) {
   if (staff.role !== 'OWNER' && staff.role !== 'MANAGER') throw new ForbiddenException('Só o dono ou o gerente podem fazer isto.');
 }
 
-function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, body: unknown): T {
+function parse<T>(schema: z.ZodType<T, unknown>, body: unknown): T {
   const r = schema.safeParse(body);
   if (!r.success) {
     const first = r.error.issues[0];

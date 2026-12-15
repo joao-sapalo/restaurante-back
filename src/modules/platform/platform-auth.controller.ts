@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { hashPin, verifyPin } from '../identity/pin-hasher';
 import { TokenService, type PlatformClaims } from '../identity/token.service';
 import { CurrentPlatformUser, PlatformGuard } from './platform-auth';
+import { pruneExpired } from '../../shared/prune';
 
 const LoginBody = z.object({ email: z.string().trim().toLowerCase().email().max(120), password: z.string().min(1).max(200) });
 const PasswordBody = z.object({ current: z.string().min(1).max(200), next: z.string().min(10, 'A nova palavra-passe precisa de pelo menos 10 caracteres.').max(200) });
@@ -19,7 +20,9 @@ export class PlatformAuthController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(TokenService) private readonly tokens: TokenService,
-  ) {}
+  ) {
+    setInterval(() => pruneExpired(this.failures, (f) => f.until), 60_000).unref();
+  }
 
   @Post('login')
   async login(@Body() body: unknown, @Ip() ip: string) {

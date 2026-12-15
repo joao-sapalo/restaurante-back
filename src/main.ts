@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { TenantDirectory } from './modules/tenancy/tenant-directory';
 import { MEDIA_DIR, MEDIA_PREFIX } from './infrastructure/storage/media-storage';
 import { lanAddress, rewriteLocalUrls } from './infrastructure/dev-network';
+import { rateLimit, rateLimitsFromEnv, securityHeaders, trustProxySetting } from './infrastructure/http-security';
 
 async function bootstrap() {
   try {
@@ -15,6 +16,13 @@ async function bootstrap() {
   if (!process.env.APP_DATABASE_URL) throw new Error('APP_DATABASE_URL não definido (ver .env.example).');
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.disable('x-powered-by');
+  app.set('trust proxy', trustProxySetting());
+  // Cabeçalhos de segurança e limite de pedidos por IP antes de tudo o resto (incluindo a média)
+  app.use(securityHeaders(), rateLimit(rateLimitsFromEnv()));
+  // Corpos JSON pequenos: nenhum pedido da API precisa de mais (os ficheiros vão por multipart, com limite próprio)
+  app.useBodyParser('json', { limit: '100kb' });
+  app.useBodyParser('urlencoded', { limit: '20kb', extended: false });
   // Domínios dos frontends (menu, POS, KDS…) separados por vírgulas.
   // Em desenvolvimento aceita qualquer porta de localhost e dos IPs da rede local (telemóvel no mesmo Wi-Fi).
   const origins = (process.env.CORS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
