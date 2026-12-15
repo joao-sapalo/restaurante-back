@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { readShowcase } from '../showcase/showcase-schema';
+import { reachable } from '../../infrastructure/dev-network';
 
 export interface TenantContext {
   id: string; slug: string; name: string; currency: string;
@@ -89,5 +90,6 @@ export function tableUrl(t: { slug: string; domain: string | null; brand: { doma
   if (t.domain) return `https://${t.domain}/t/${token}`;
   if (t.brand?.domain) return `https://${t.slug}.${t.brand.domain}/t/${token}`;
   if (process.env.PLATFORM_MENU_DOMAIN) return `https://${t.slug}.${process.env.PLATFORM_MENU_DOMAIN}/t/${token}`;
-  return `${process.env.MENU_DEV_URL ?? 'http://localhost:3000'}/t/${token}?r=${t.slug}`;
+  // Desenvolvimento: o IP do computador na rede local, para o QR abrir num telemóvel no mesmo Wi-Fi
+  return `${reachable(process.env.MENU_DEV_URL ?? 'http://localhost:3000')}/t/${token}?r=${t.slug}`;
 }
