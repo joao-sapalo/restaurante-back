@@ -104,7 +104,7 @@ const TABLES = Array.from({ length: 10 }, (_, i) => ({
 const STAFF: Array<{ name: string; local: string; role: StaffRole }> = [
   { name: 'Gerente', local: 'gerente', role: 'MANAGER' },
   { name: 'Caixa', local: 'caixa', role: 'CASHIER' },
-  { name: 'Empregado de mesa', local: 'empregado', role: 'WAITER' },
+  { name: 'Garçon', local: 'empregado', role: 'WAITER' },
 ];
 
 async function main() {
