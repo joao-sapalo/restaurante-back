@@ -25,9 +25,9 @@ type Restaurant = { slug: string; name: string; brand: string | null };
 /**
  * Entrada nos painéis (caixa, cozinha) com e-mail e palavra-passe.
  * - Equipa de um restaurante: o e-mail é único em toda a plataforma, por isso não se pede o restaurante.
- * - Administrador da plataforma (conta ADMIN do portal): entra em qualquer restaurante como dono.
+ * - Administrador geral (conta ADMIN, criada por pnpm superadmin): entra no restaurante como dono.
  *   Escolhe o restaurante depois de entrar; fica com uma "cadeira" própria nesse restaurante,
- *   que não aparece na lista da equipa e deixa de funcionar se a conta do portal for desactivada.
+ *   que não aparece na lista da equipa e deixa de funcionar se a conta do administrador for desactivada.
  */
 @Controller('auth')
 export class AuthController {
@@ -114,7 +114,7 @@ export class AuthController {
     return { token, restaurant: { slug: t.slug, name: t.name }, staff: { id: seat.id, name: seat.name, role: seat.role } };
   }
 
-  /** Cada pessoa muda a sua palavra-passe (a do administrador muda-se no portal). */
+  /** Cada pessoa muda a sua palavra-passe; o administrador geral muda a da sua conta. */
   @Post('password')
   @UseGuards(StaffGuard)
   async changePassword(@Body() body: unknown, @CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
@@ -123,7 +123,12 @@ export class AuthController {
     await this.prisma.withTenant(t.id, async (tx) => {
       const me = await tx.staffUser.findUnique({ where: { id: s.sub } });
       if (!me) throw new UnauthorizedException('Sessão inválida.');
-      if (me.platformUserId) throw new BadRequestException('A palavra-passe do administrador muda-se no portal.');
+      if (me.platformUserId) {
+        const admin = await this.prisma.platformUser.findUnique({ where: { id: me.platformUserId } });
+        if (!admin || !(await verifyPin(p.data.current, admin.passwordHash))) throw new BadRequestException('A palavra-passe actual não está certa.');
+        await this.prisma.platformUser.update({ where: { id: admin.id }, data: { passwordHash: await hashPin(p.data.next) } });
+        return;
+      }
       if (!me.passwordHash || !(await verifyPin(p.data.current, me.passwordHash))) throw new BadRequestException('A palavra-passe actual não está certa.');
       await tx.staffUser.update({ where: { id: me.id }, data: { passwordHash: await hashPin(p.data.next) } });
     });

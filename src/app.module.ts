@@ -16,11 +16,6 @@ import { CloseEmptyTabUseCase, OpenTabUseCase, RegisterPaymentUseCase, RequestBi
 import { TenantMiddleware } from './modules/tenancy/tenant.middleware';
 import { ResolveController, TenantController } from './modules/tenancy/tenant.controller';
 import { TenantDirectory } from './modules/tenancy/tenant-directory';
-import { PlatformGuard } from './modules/platform/platform-auth';
-import { PlatformAuthController } from './modules/platform/platform-auth.controller';
-import { PlatformTenantsController } from './modules/platform/platform-tenants.controller';
-import { PlatformAdminController } from './modules/platform/platform-admin.controller';
-import { ProvisioningService } from './modules/platform/provisioning.service';
 import { ProductsController } from './modules/catalog/presentation/products.controller';
 import { ProductAdmin } from './modules/catalog/infrastructure/product-admin';
 import { LocalMediaStorage } from './infrastructure/storage/media-storage';
@@ -50,12 +45,10 @@ import { TableSessionController } from './modules/tables/table-session.controlle
  * Os casos de uso e o domínio não sabem que existe Prisma.
  */
 @Module({
-  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, OperationsController, ProductsController, DashboardController, ReportsController, TablesAdminController, SettingsController, ShowcaseAdminController, ShowcaseController, StockController, TableSessionController, ResolveController, PlatformAuthController, PlatformTenantsController, PlatformAdminController],
+  controllers: [TenantController, MenuController, OrdersController, KitchenController, AuthController, PosController, OperationsController, ProductsController, DashboardController, ReportsController, TablesAdminController, SettingsController, ShowcaseAdminController, ShowcaseController, StockController, TableSessionController, ResolveController],
   providers: [
     PrismaService,
     TenantDirectory,
-    PlatformGuard,
-    ProvisioningService,
     PrismaMenu,
     { provide: MENU_READER, useExisting: PrismaMenu },
     { provide: TABLE_READER, useClass: PrismaTableReader },
@@ -95,11 +88,10 @@ import { TableSessionController } from './modules/tables/table-session.controlle
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    // O portal, a resolução de endereços e o login (que descobre o restaurante pelo e-mail) não pertencem a um restaurante
+    // A resolução de endereços e o login (que descobre o restaurante pelo e-mail) não pertencem a um restaurante
     consumer
       .apply(TenantMiddleware)
       .exclude(
-        { path: 'platform/(.*)', method: RequestMethod.ALL },
         { path: 'resolve', method: RequestMethod.ALL },
         { path: 'auth/login', method: RequestMethod.ALL },
         { path: 'auth/admin/(.*)', method: RequestMethod.ALL },

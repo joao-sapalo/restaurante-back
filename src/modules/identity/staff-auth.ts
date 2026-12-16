@@ -38,7 +38,7 @@ export class StaffGuard implements CanActivate {
     if (!state || state.until < Date.now()) {
       const row = await this.prisma.withTenant(claims.tid, (tx) => tx.staffUser.findUnique({ where: { id: claims.sub }, select: { active: true, role: true, platformUserId: true } }));
       let active = !!row?.active;
-      // Entrada de um administrador da plataforma: só vale enquanto a conta do portal for ADMIN e activa
+      // Entrada de um administrador da plataforma: só vale enquanto a conta do administrador for ADMIN e activa
       if (active && row?.platformUserId) {
         const admin = await this.prisma.platformUser.findUnique({ where: { id: row.platformUserId }, select: { active: true, role: true } });
         active = !!admin?.active && admin.role === 'ADMIN';

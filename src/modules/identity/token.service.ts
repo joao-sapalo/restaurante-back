@@ -11,7 +11,7 @@ export interface StaffClaims {
 
 export interface PlatformClaims {
   kind: 'platform';
-  sub: string; // id da conta do portal
+  sub: string; // id da conta do administrador
   name: string;
   role: 'ADMIN' | 'RESELLER';
   /** Marca do revendedor (null para a equipa da plataforma) */
@@ -37,13 +37,13 @@ export class TokenService {
     return `${header}.${payload}.${sig}`;
   }
 
-  /** Token da equipa de um restaurante (tem tid). Um token do portal nunca passa aqui. */
+  /** Token da equipa de um restaurante (tem tid). Um token do administrador geral nunca passa aqui. */
   verify(token: string): StaffClaims | null {
     const c = this.decode(token);
     return c && typeof c.tid === 'string' && c.kind === undefined ? (c as unknown as StaffClaims) : null;
   }
 
-  /** Token do portal (plataforma ou revendedor). */
+  /** Token do administrador geral. */
   verifyPlatform(token: string): PlatformClaims | null {
     const c = this.decode(token);
     return c && c.kind === 'platform' ? (c as unknown as PlatformClaims) : null;

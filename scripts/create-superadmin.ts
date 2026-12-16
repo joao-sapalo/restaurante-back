@@ -4,8 +4,7 @@
  *   SUPERADMIN_EMAIL=...      SUPERADMIN_PASSWORD=...      (SUPERADMIN_NAME opcional)
  *   pnpm superadmin
  *
- * É uma conta ADMIN do portal: entra no portal e, com o mesmo e-mail e palavra-passe,
- * na caixa e no ecrã da cozinha de QUALQUER restaurante, como dono.
+ * Entra, com o mesmo e-mail e palavra-passe, na caixa e no ecrã da cozinha do ABT Restaurante, como dono.
  * A palavra-passe nunca é escrita no terminal.
  */
 import { PrismaClient } from '@prisma/client';

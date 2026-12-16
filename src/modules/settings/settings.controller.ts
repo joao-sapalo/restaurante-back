@@ -9,7 +9,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LocalMediaStorage, MediaRejected } from '../../infrastructure/storage/media-storage';
 import { assertManager } from '../catalog/presentation/products.controller';
 import { hashPin } from '../identity/pin-hasher';
-import { tempPassword } from '../identity/secrets';
+import { kitchenCode, sha256, tempPassword } from '../identity/secrets';
 import { CurrentStaff, forgetStaff, StaffGuard } from '../identity/staff-auth';
 import type { StaffClaims } from '../identity/token.service';
 import { CurrentTenant } from '../tenancy/current-tenant.decorator';
@@ -186,7 +186,16 @@ export class SettingsController {
     });
   }
 
-  /** Um e-mail de uma conta do portal não pode ser usado pela equipa (o login daria prioridade ao portal). */
+  /** Código novo para os ecrãs da cozinha: mostra-se uma vez e o anterior deixa logo de funcionar. Só o dono. */
+  @Post('kitchen-code')
+  async renewKitchenCode(@CurrentTenant() t: TenantContext, @CurrentStaff() s: StaffClaims) {
+    if (s.role !== 'OWNER') throw new ForbiddenException('Só o dono pode renovar o código da cozinha.');
+    const code = kitchenCode();
+    await this.prisma.tenant.update({ where: { id: t.id }, data: { kitchenTokenHash: sha256(code.toUpperCase()) } });
+    return { kitchenCode: code };
+  }
+
+  /** O e-mail do administrador geral não pode ser usado pela equipa (o login daria prioridade ao administrador). */
   private async assertEmailFree(email: string) {
     if (await this.prisma.platformUser.findUnique({ where: { email }, select: { id: true } })) {
       throw new ConflictException('Este e-mail já está a ser usado.');

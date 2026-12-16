@@ -78,13 +78,10 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
   - Recalcula `dishes.stock_out`: esgotado pelo stock, à parte do `available` manual.
 - `stock_moves` é só de acrescentar: o papel da aplicação tem apenas `SELECT` e `INSERT`.
 
-## Venda a vários restaurantes (portal do revendedor)
-- **Quem é quem:** a **plataforma** (vocês) gere as 9 marcas e as contas; cada **revendedor** pertence a uma marca e só vê e gere os restaurantes dessa marca; cada **restaurante** é um tenant isolado pelo RLS.
-- **Primeira conta da plataforma em produção:** `pnpm portal:user --email pessoa@empresa.ao --name "Nome"` (com `--brand slug` cria um revendedor). A palavra-passe temporária vai para `.portal-accounts.local.json`, não para o terminal. As contas seguintes criam-se no portal.
-- **Criar um restaurante** (`POST /platform/tenants`) faz tudo numa transacção: restaurante com a marca do revendedor, conta do dono com PIN de 6 dígitos, código da cozinha, mesas com QR aleatórios e, se pedido, um menu de exemplo. O PIN e o código só aparecem nessa resposta; na base fica o hash.
-- **Suspender** (`POST /platform/tenants/:id/suspend`) faz o menu, a caixa e a cozinha responderem 403; os dados ficam. `…/reactivate` desfaz.
-- **Endereços:** com o domínio da marca definido (ex.: `marcax.ao`), o menu de cada restaurante fica em `{slug}.marcax.ao` (DNS `*.marcax.ao` para o servidor do menu). Um restaurante pode ter domínio próprio. O menu descobre o restaurante em `GET /resolve?host=…`. Sem domínio, os links usam `MENU_DEV_URL` e `?r={slug}` (só desenvolvimento).
-- **Rotas:** `/platform/auth/*` (login, me, palavra-passe), `/platform/tenants` (lista, criar, ficha, editar, suspender, PIN do dono, código da cozinha, mais mesas), `/platform/brands`, `/platform/users` (só plataforma).
+## Administrador geral e código da cozinha
+- **Administrador geral:** vem do `.env` (`SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD`) e cria-se com `pnpm superadmin`. Entra na caixa e na cozinha do ABT Restaurante como dono, sem passo de escolha, e muda a sua palavra-passe em **Conta** na caixa.
+- **Código da cozinha:** o dono renova-o em Definições → Equipa (`POST /admin/settings/kitchen-code`). O código só aparece nessa resposta; na base fica o hash.
+- **Endereços:** o menu descobre o restaurante em `GET /resolve?host=…` (domínio próprio do restaurante). Sem domínio, os links usam `MENU_DEV_URL` e `?r={slug}` (só desenvolvimento).
 
 ## Scripts
 | Comando | Para quê |
@@ -95,7 +92,7 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 | `pnpm test` | testes unitários e de integração. O de RLS precisa da base; sem ela é ignorado. |
 | `pnpm db:deploy` | aplica as migrações em produção, sem criar novas |
 | `pnpm db:studio` | explorar os dados |
-| `pnpm portal:user` | cria uma conta do portal (a primeira da plataforma, em produção) |
+| `pnpm superadmin` | cria ou repõe o administrador geral a partir do `.env` |
 
 ## Variáveis de ambiente
 | Variável | Obrigatória | Descrição |
@@ -106,7 +103,7 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
 | `JWT_SECRET` | sim | assinatura das sessões da equipa, mínimo 32 caracteres |
 | `PORT` | não | porta HTTP (3001 por omissão) |
 | `PUBLIC_API_URL` | produção | endereço público da API, usado nos links da média |
-| `CORS_ORIGINS` | produção | domínios fixos dos frontends (POS, KDS, portal), separados por vírgulas. Os endereços dos restaurantes (subdomínio da marca ou domínio próprio, em HTTPS) são aceites automaticamente |
+| `CORS_ORIGINS` | produção | domínios fixos dos frontends (POS, KDS), separados por vírgulas. Os endereços dos restaurantes (subdomínio da marca ou domínio próprio, em HTTPS) são aceites automaticamente |
 | `PLATFORM_MENU_DOMAIN` | não | domínio genérico para restaurantes cuja marca ainda não tem domínio (ex.: `mesaviva.app` → `{slug}.mesaviva.app`) |
 | `MENU_DEV_URL` | só em dev | endereço local do menu nos links dos QR (`http://localhost:3000`) |
 | `NODE_ENV` | produção | `production` torna o `CORS_ORIGINS` obrigatório |

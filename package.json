@@ -20,7 +20,6 @@
     "db:seed:brands": "tsx --env-file=.env prisma/seed.ts --brands-only",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
-    "portal:user": "tsx --env-file=.env scripts/create-portal-user.ts",
     "superadmin": "tsx --env-file=.env scripts/create-superadmin.ts"
   },
   "prisma": {

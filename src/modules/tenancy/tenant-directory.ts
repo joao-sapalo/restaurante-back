@@ -21,7 +21,7 @@ export const RESERVED_SLUGS = new Set(['www', 'api', 'app', 'admin', 'portal', '
 
 /**
  * Encontra o restaurante pelo slug ou pelo endereço (host) e guarda-o 60 s em memória.
- * O portal invalida a cache quando suspende, reactiva ou muda um restaurante.
+ * A cache invalida-se quando um restaurante muda (ex.: domínio nas Definições).
  */
 @Injectable()
 export class TenantDirectory {
