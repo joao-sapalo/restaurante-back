@@ -22,7 +22,8 @@
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "portal:user": "tsx --env-file=.env scripts/create-portal-user.ts",
-    "superadmin": "tsx --env-file=.env scripts/create-superadmin.ts"
+    "superadmin": "tsx --env-file=.env scripts/create-superadmin.ts",
+    "abt": "tsx --env-file=.env scripts/abt-restaurante.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

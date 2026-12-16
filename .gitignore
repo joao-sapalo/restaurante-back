@@ -12,6 +12,7 @@ coverage
 .staff-logins.local.json
 .qr-links.local.json
 .portal-accounts.local.json
+.abt-restaurante.local.json
 infra/db/setup-local.sql
 
 # Média carregada em desenvolvimento
