@@ -19,7 +19,7 @@ export class TenantMiddleware implements NestMiddleware {
   async use(req: Request, _res: Response, next: NextFunction) {
     try {
       // Sem header: em desenvolvimento usa-se o restaurante de demonstração; em produção não há restaurante por omissão
-      const slug = String(req.headers['x-tenant'] ?? (process.env.NODE_ENV === 'production' ? '' : 'demo')).toLowerCase();
+      const slug = String(req.headers['x-tenant'] ?? (process.env.NODE_ENV === 'production' ? '' : 'abt-restaurante')).toLowerCase();
       if (!slug) return next(new NotFoundException('Restaurante não indicado.'));
       const t = await this.directory.bySlugCached(slug);
       if (!t) return next(new NotFoundException(`Restaurante não encontrado: ${slug}`));

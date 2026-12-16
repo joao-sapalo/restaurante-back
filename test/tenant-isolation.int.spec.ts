@@ -1,7 +1,8 @@
 /**
- * Teste de integração contra o Postgres real (precisa de `pnpm db:migrate` + `pnpm db:seed`).
+ * Teste de integração contra o Postgres real (precisa de `pnpm db:migrate` + `pnpm db:seed`; cria um segundo restaurante temporário).
  * Prova que o RLS isola os restaurantes mesmo quando a query NÃO filtra por tenant_id.
  */
+import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service';
 
@@ -10,21 +11,32 @@ try {
 } catch {
   /* sem .env */
 }
-const hasDb = Boolean(process.env.APP_DATABASE_URL);
+const hasDb = Boolean(process.env.APP_DATABASE_URL && process.env.DATABASE_URL);
 
 describe.skipIf(!hasDb)('Isolamento entre tenants (RLS)', () => {
   let prisma: PrismaService;
   let demoId: string;
   let otherId: string;
+  let owner: PrismaClient;
 
   beforeAll(async () => {
     prisma = new PrismaService();
-    const tenants = await prisma.tenant.findMany({ where: { slug: { in: ['demo', 'marisqueira'] } } });
-    demoId = tenants.find((t) => t.slug === 'demo')!.id;
-    otherId = tenants.find((t) => t.slug === 'marisqueira')!.id;
+    owner = new PrismaClient();
+    demoId = (await prisma.tenant.findUniqueOrThrow({ where: { slug: 'abt-restaurante' } })).id;
+    // Segundo restaurante temporário, com um prato, apagado no fim
+    otherId = (await owner.tenant.create({ data: { slug: `teste-rls-${Date.now().toString(36)}`, name: 'Restaurante de teste' } })).id;
+    await owner.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${otherId}, true)`;
+      const c = await tx.category.create({ data: { tenantId: otherId, name: 'Teste' } });
+      await tx.dish.create({ data: { tenantId: otherId, categoryId: c.id, name: 'Prato de teste', price: 1 } });
+    });
   });
 
-  afterAll(() => prisma?.$disconnect());
+  afterAll(async () => {
+    if (owner && otherId) await owner.tenant.delete({ where: { id: otherId } }).catch(() => undefined);
+    await owner?.$disconnect();
+    await prisma?.$disconnect();
+  });
 
   it('cada tenant só vê os seus pratos, sem filtro na query', async () => {
     const demo = await prisma.withTenant(demoId, (tx) => tx.dish.findMany());

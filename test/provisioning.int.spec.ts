@@ -1,5 +1,5 @@
 /**
- * Portal do revendedor contra o Postgres real (precisa de `pnpm db:deploy` + `pnpm db:seed`).
+ * Portal do revendedor contra o Postgres real (precisa de `pnpm db:deploy`; cria marcas e restaurantes temporários).
  * - criar um restaurante deixa tudo pronto: dono com e-mail e palavra-passe temporária, código da cozinha, mesas com QR, menu de exemplo;
  * - o revendedor só toca nos restaurantes da sua marca;
  * - suspender bloqueia o restaurante; reactivar devolve-o;
@@ -38,14 +38,15 @@ describe.skipIf(!hasDb)('Portal: criar e gerir restaurantes (base real)', () => 
     owner = new PrismaClient();
     directory = new TenantDirectory(prisma);
     svc = new ProvisioningService(prisma, directory);
-    brasa = await prisma.brand.findUniqueOrThrow({ where: { slug: 'brasa' }, select: { id: true, domain: true } });
-    noir = await prisma.brand.findUniqueOrThrow({ where: { slug: 'noir' }, select: { id: true } });
+    // Duas marcas temporárias: a do revendedor e outra, para provar que ele não toca na dos outros
+    brasa = await owner.brand.create({ data: { slug: `teste-a-${suffix}`, name: 'Marca de teste A', tokens: {} }, select: { id: true, domain: true } });
+    noir = await owner.brand.create({ data: { slug: `teste-b-${suffix}`, name: 'Marca de teste B', tokens: {} }, select: { id: true } });
   });
 
   afterAll(async () => {
     if (owner) {
-      await owner.brand.update({ where: { id: brasa.id }, data: { domain: brasa.domain } });
       if (created.length) await owner.tenant.deleteMany({ where: { id: { in: created } } });
+      await owner.brand.deleteMany({ where: { id: { in: [brasa?.id, noir?.id].filter(Boolean) } } });
       await owner.$disconnect();
     }
     await prisma?.$disconnect();
@@ -109,7 +110,7 @@ describe.skipIf(!hasDb)('Portal: criar e gerir restaurantes (base real)', () => 
     directory.invalidate();
     expect(await directory.slugForHost(`${slug}.brasa-${suffix}.test`)).toBe(slug);
     expect(await directory.slugForHost(`${slug.toUpperCase()}.BRASA-${suffix}.TEST:443`)).toBe(slug);
-    expect(await directory.slugForHost(`marisqueira.brasa-${suffix}.test`)).toBeNull(); // marisqueira é de outra marca
+    expect(await directory.slugForHost(`abt-restaurante.brasa-${suffix}.test`)).toBeNull(); // o ABT é de outra marca
     expect(await directory.slugForHost(`www.brasa-${suffix}.test`)).toBeNull();
     await owner.tenant.update({ where: { id: mine() }, data: { domain: `menu.${suffix}.test` } });
     directory.invalidate();

@@ -25,8 +25,8 @@ src/
 prisma/
   schema.prisma           modelo de dados
   migrations/             migrações SQL (incluem as políticas RLS)
-  seed.ts                 restaurantes de demonstração, marcas, PINs de teste
-  seed-history.ts         60 dias de histórico de demonstração (só no tenant "demo")
+  seed.ts                 ABT Restaurante: marca, logótipo, mesas, equipa de teste e ementa com fotos
+  abt/                    logótipo e fotos dos pratos usados pelo seed
 test/                     testes de integração (isolamento entre tenants)
 infra/
   db/                     script de criação dos papéis da base (modelo)
@@ -47,16 +47,15 @@ Requisitos: Node 22+, pnpm 9 (`corepack enable`) e PostgreSQL 16+ instalado na m
    ```
    pnpm install
    pnpm db:migrate        # aplica o schema e as políticas RLS
-   pnpm db:seed           # 2 restaurantes de demonstração
-   pnpm db:seed:history   # opcional: histórico para o painel
+   pnpm db:seed           # ABT Restaurante (pode repetir-se: só cria o que falta)
    ```
 4. **Correr:** `pnpm dev` arranca a API em http://localhost:3001.
 
 **Credenciais de desenvolvimento**, geradas pelo seed e fora do git:
-- `.staff-pins.local.json`: PINs da equipa. Na base só fica o hash (scrypt).
+- `.staff-logins.local.json`: contas de teste da equipa (gerente, caixa, empregado de mesa). Na base só fica o hash.
 - `.qr-links.local.json`: link do QR de cada mesa. Os tokens são aleatórios; o gerente renova-os em `POST /admin/tables/:id/rotate-qr`.
 - `.kitchen-codes.local.json`: códigos da cozinha. Na base só fica o hash (SHA-256).
-- `.portal-accounts.local.json`: contas de teste do portal (`plataforma@mesaviva.local` e `revenda.brasa@mesaviva.local`) com as palavras-passe. Também criadas por `pnpm db:seed:brands`.
+- O administrador geral vem do `.env` (`SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD`).
 
 ## Definições do restaurante (dono e gerente, no POS)
 - `/admin/settings/restaurant`: dados, horário, pagamento por defeito e mensagem do talão (`GET`/`PUT`); logótipo em `POST|DELETE …/logo`. Fora do horário, `POST /tables/:token/orders` responde 400 (o menu continua visível). Horário em hora de Angola; sem horário = sempre aberto.

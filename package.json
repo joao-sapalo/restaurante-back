@@ -17,13 +17,11 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:seed:history": "tsx --env-file=.env prisma/seed-history.ts",
     "db:seed:brands": "tsx --env-file=.env prisma/seed.ts --brands-only",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "portal:user": "tsx --env-file=.env scripts/create-portal-user.ts",
-    "superadmin": "tsx --env-file=.env scripts/create-superadmin.ts",
-    "abt": "tsx --env-file=.env scripts/abt-restaurante.ts"
+    "superadmin": "tsx --env-file=.env scripts/create-superadmin.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
