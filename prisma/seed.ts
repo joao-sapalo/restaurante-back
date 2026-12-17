@@ -6,6 +6,10 @@
  * (preços, descrições, mesas, equipa) fica como está. Para recomeçar do zero: pnpm db:reset.
  * Corre como dono da base; como o RLS está em FORCE, cada escrita no restaurante define app.tenant_id.
  *
+ * Produção: SEED_ACCOUNTS_FILE aponta para um JSON com as contas (ver deploy/README.md)
+ * (endereço do menu, código da cozinha e contas reais da equipa). Com NODE_ENV=production este ficheiro
+ * é obrigatório: as contas de TESTE nunca se criam em produção e não se escreve nenhum ficheiro .local.
+ *
  * Por indicar pelo restaurante: preços (os pratos entram a 0 Kz e fora de venda), mesas reais,
  * morada, telefone e horário. Nomes e descrições dos pratos a rever por um falante angolano.
  */
@@ -21,6 +25,19 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 const ASSETS = join(__dirname, 'abt');
 const MEDIA_DIR = resolve(process.cwd(), 'uploads');
 const PUBLIC_API = (process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 3001}`).replace(/\/$/, '');
+
+/** Contas e endereço de produção (ver deploy/README.md). */
+type ProdAccounts = {
+  menuHost: string;
+  kitchenCode: string;
+  staff: Array<{ name: string; email: string; role: StaffRole; password: string }>;
+};
+const ACCOUNTS: ProdAccounts | null = process.env.SEED_ACCOUNTS_FILE
+  ? (JSON.parse(readFileSync(process.env.SEED_ACCOUNTS_FILE, 'utf8')) as ProdAccounts)
+  : null;
+if (process.env.NODE_ENV === 'production' && !ACCOUNTS) {
+  throw new Error('Em produção o seed precisa de SEED_ACCOUNTS_FILE (ver deploy/README.md): as contas de teste não se criam em produção.');
+}
 
 /** Código de emparelhamento legível (sem 0/O/1/I), ex.: 7KQM-X4TR-9WHC. */
 function kitchenCode(): string {
@@ -128,14 +145,16 @@ async function main() {
 
   // Código da cozinha: reaproveitado entre seeds para os ecrãs emparelhados continuarem a funcionar
   const codesFile = '.kitchen-codes.local.json';
-  const codes: Record<string, string> = existsSync(codesFile) ? JSON.parse(readFileSync(codesFile, 'utf8')) : {};
-  codes[SLUG] = codes[SLUG] ?? kitchenCode();
+  const codes: Record<string, string> = !ACCOUNTS && existsSync(codesFile) ? JSON.parse(readFileSync(codesFile, 'utf8')) : {};
+  codes[SLUG] = ACCOUNTS?.kitchenCode ?? codes[SLUG] ?? kitchenCode();
+  // Em produção o menu tem endereço próprio (menu.dominio): é para lá que apontam os QR das mesas
+  const domain = ACCOUNTS ? { domain: ACCOUNTS.menuHost.toLowerCase() } : {};
   const tenant = await prisma.tenant.upsert({
     where: { slug: SLUG },
-    update: { name: NAME, brandId: brand.id, kitchenTokenHash: sha256(codes[SLUG].toUpperCase()) },
-    create: { slug: SLUG, name: NAME, brandId: brand.id, plan: 'PROFISSIONAL', kitchenTokenHash: sha256(codes[SLUG].toUpperCase()) },
+    update: { name: NAME, brandId: brand.id, kitchenTokenHash: sha256(codes[SLUG].toUpperCase()), ...domain },
+    create: { slug: SLUG, name: NAME, brandId: brand.id, plan: 'PROFISSIONAL', kitchenTokenHash: sha256(codes[SLUG].toUpperCase()), ...domain },
   });
-  writeFileSync(codesFile, JSON.stringify({ [SLUG]: codes[SLUG] }, null, 2));
+  if (!ACCOUNTS) writeFileSync(codesFile, JSON.stringify({ [SLUG]: codes[SLUG] }, null, 2));
 
   if (!tenant.logoUrl) {
     const logoUrl = storeImage(tenant.id, 'logo.png');
@@ -146,11 +165,15 @@ async function main() {
   const loginsFile = '.staff-logins.local.json';
   const previous: Record<string, Record<string, string>> = existsSync(loginsFile) ? JSON.parse(readFileSync(loginsFile, 'utf8')) : {};
   const logins: Record<string, string> = {};
-  const staff = await Promise.all(STAFF.map(async (s) => {
-    const email = `${s.local}@${SLUG}.test`;
-    const password = previous[SLUG]?.[email] ?? tempPassword();
-    logins[email] = password;
-    return { ...s, email, passwordHash: await hashPin(password) };
+  const people = ACCOUNTS
+    ? ACCOUNTS.staff
+    : STAFF.map((s) => {
+      const email = `${s.local}@${SLUG}.test`;
+      return { name: s.name, role: s.role, email, password: previous[SLUG]?.[email] ?? tempPassword() };
+    });
+  const staff = await Promise.all(people.map(async ({ password, ...s }) => {
+    logins[s.email] = password;
+    return { ...s, email: s.email.toLowerCase(), passwordHash: await hashPin(password) };
   }));
 
   const qrFile = '.qr-links.local.json';
@@ -180,7 +203,7 @@ async function main() {
       created.tables = TABLES.length;
     }
     const tables = await tx.diningTable.findMany({ orderBy: { number: 'asc' } });
-    writeFileSync(qrFile, JSON.stringify({ [SLUG]: Object.fromEntries(tables.map((t) => [t.label, `${menuUrl}/t/${t.token}?r=${SLUG}`])) }, null, 2));
+    if (!ACCOUNTS) writeFileSync(qrFile, JSON.stringify({ [SLUG]: Object.fromEntries(tables.map((t) => [t.label, `${menuUrl}/t/${t.token}?r=${SLUG}`])) }, null, 2));
 
     // Ementa: categorias e pratos que faltam; os que já existem não se tocam (só ganham foto se não tiverem)
     let cPos = await tx.category.count();
@@ -209,9 +232,13 @@ async function main() {
     }
   }, { timeout: 60_000 });
 
-  writeFileSync(loginsFile, JSON.stringify({ [SLUG]: logins }, null, 2));
   console.log(`Seed: ${NAME} · ${created.dishes} pratos novos, ${created.photos} fotos, ${created.tables} mesas, ${created.staff} contas da equipa.`);
-  console.log('Código da cozinha: .kitchen-codes.local.json · Entradas da equipa: .staff-logins.local.json · Links dos QR: .qr-links.local.json');
+  if (ACCOUNTS) {
+    console.log(`Produção: menu em https://${ACCOUNTS.menuHost}. Contas e código da cozinha: as do ficheiro SEED_ACCOUNTS_FILE.`);
+  } else {
+    writeFileSync(loginsFile, JSON.stringify({ [SLUG]: logins }, null, 2));
+    console.log('Código da cozinha: .kitchen-codes.local.json · Entradas da equipa: .staff-logins.local.json · Links dos QR: .qr-links.local.json');
+  }
   console.log('Falta: preços (Produtos), mesas reais (Definições → Salão), morada, telefone e horário (Definições → Restaurante).');
 }
 

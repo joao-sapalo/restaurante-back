@@ -27,3 +27,6 @@ uploads/
 .vscode/
 .idea/
 .DS_Store
+
+# Configuração de produção gerada por deploy/gerar-producao.mjs (segredos)
+deploy/producao.local/
